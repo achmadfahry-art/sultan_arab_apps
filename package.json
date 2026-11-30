@@ -13,6 +13,7 @@
     "db:seed": "node scripts/seed.js",
     "test:db": "node database/tests/verify_schema.js",
     "test:api": "node tests/verify_api.js",
+    "test:ui": "python tests/ui_layout_audit.py",
     "test": "node tests/run_all_tests.js"
   },
   "keywords": [
