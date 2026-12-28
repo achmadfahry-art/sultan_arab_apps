@@ -19,8 +19,13 @@ async function cleanupOldPhotos() {
     console.log(`[Retensi Foto] Ditemukan ${res.rows.length} foto kedaluwarsa.`);
     let deletedCount = 0;
 
+    const baseDir = path.resolve(UPLOAD_ROOT);
     for (const row of res.rows) {
-      const fullPath = path.join(UPLOAD_ROOT, row.photo_path);
+      const fullPath = path.resolve(baseDir, row.photo_path);
+      if (!fullPath.startsWith(baseDir + path.sep)) {
+        console.warn(`[Retensi Foto Warning] Path dilewati (di luar storage): ${row.photo_path}`);
+        continue;
+      }
       if (fs.existsSync(fullPath)) {
         try {
           fs.unlinkSync(fullPath);
@@ -36,8 +41,9 @@ async function cleanupOldPhotos() {
     console.log(`[Retensi Foto Selesai] Berhasil membersihkan ${deletedCount} berkas foto lawas.`);
   } catch (err) {
     console.error('[Retensi Foto Error]', err.message);
+    process.exitCode = 1;
   } finally {
-    process.exit(0);
+    await db.pool.end().catch(() => {});
   }
 }
 

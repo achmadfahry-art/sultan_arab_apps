@@ -78,6 +78,20 @@ router.post('/', requireAuth, requireRoles(['owner', 'manager']), async (req, re
     const cleanCode = employee_code.trim();
     const cleanName = name.trim();
 
+    // Cek duplikasi kode karyawan sebelum membuat akun user/profile
+    const codeCheck = await client.query(
+      'SELECT id, active FROM employees WHERE LOWER(employee_code) = LOWER($1) LIMIT 1',
+      [cleanCode]
+    );
+    if (codeCheck.rows.length > 0) {
+      await client.query('ROLLBACK');
+      const statusNote = codeCheck.rows[0].active ? 'aktif' : 'nonaktif/arsip';
+      return res.status(409).json({
+        success: false,
+        error: `Kode karyawan '${cleanCode}' sudah terdaftar (${statusNote}). Gunakan kode karyawan lain.`
+      });
+    }
+
     // Simpan foto jika dilampirkan
     const photoUrl = photo_base64 ? saveAvatarBase64(photo_base64, `emp_${cleanCode.toLowerCase().replace(/[^a-z0-9]/g, '')}`) : null;
 
@@ -165,6 +179,12 @@ router.post('/', requireAuth, requireRoles(['owner', 'manager']), async (req, re
     });
   } catch (err) {
     await client.query('ROLLBACK');
+    if (err && err.code === '23505') {
+      return res.status(409).json({
+        success: false,
+        error: 'Kode karyawan atau username sudah terdaftar. Gunakan nilai yang berbeda.'
+      });
+    }
     console.error('[Create Employee Error]', err);
     return res.status(500).json({ success: false, error: 'Gagal menambah karyawan: ' + err.message });
   } finally {

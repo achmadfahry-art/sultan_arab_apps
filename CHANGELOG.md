@@ -4,6 +4,29 @@ Semua perubahan penting per rilis versi aplikasi absensi & payroll (`https://abs
 
 ---
 
+## [v1.6.7] — 2026-12-28
+### Hardening Keamanan, Bugfix & Pemeliharaan Produksi (`vps-sultanarab`)
+- **Isolasi `/storage`:** Static serving dibatasi hanya `/storage/avatars`; path lain di bawah `/storage/*` (`payslips/`, `attendance-photos/`) mengembalikan `404` sehingga slip gaji dan foto absensi hanya bisa diakses lewat endpoint terautentikasi.
+- **CORS Allowlist & Sanitisasi Upload:** Mengganti `origin: true` menjadi allowlist origin (`absen.sultanarab.store`, localhost, atau `CORS_ORIGINS`), memvalidasi token `period_id`/`employee_id` & containment path pada Multer/download slip PDF, serta membersihkan `Content-Disposition` filename.
+- **Validasi Duplikasi Kode Karyawan (`POST /api/v1/employees`):** Cek keunikan `employee_code` sebelum membuat user/profile dan tangani constraint `23505` sebagai `409 Conflict` berbahasa Indonesia.
+- **Bugfix & Konsistensi:** Menghapus tag penutup `</script>` ganda di `apps/web/index.html`, menangani malformed JSON sebagai `400` di global error handler, mengganti URL IP Tailscale lama (`100.84.77.41:3000`) pada link WA/log startup ke `https://absen.sultanarab.store`, menambahkan guard path & `exitCode = 1` di `scripts/cleanup-old-photos.js`, serta membaca versi `/api/health` langsung dari `package.json`.
+- **Otomasi VPS:** Menambahkan cron harian backup PostgreSQL + rotasi 7 hari dan cron retensi foto absensi 7 hari di `vps-sultanarab`.
+
+## [v1.6.6] — 2026-11-30
+- Memperbaiki flex overflow `.app-main` dan merapikan layout mobile dashboard agar lebih kompak (`ba4cade`), disertai gate Playwright mobile+desktop (`380f44e`).
+
+## [v1.6.5] — 2026-11-30
+- Perbaikan alignment table-stack, badge overflow, nav-tabs, dan search row di mobile (`db3bf11`).
+
+## [v1.6.4] — 2026-11-28
+- Penambahan HTTP security headers (CSP, HSTS, `nosniff`, `SAMEORIGIN`, `Referrer-Policy`, `Permissions-Policy`) dan redirect HTTP→HTTPS domain publik (`62e0427`).
+
+## [v1.6.0 – v1.6.3] — 2026-11-27
+- Bento mockup parity untuk staff & management (`1cd247a`), ringkasan beranda manager (`f644850`), filter pills periode bulanan pada slip gaji staf (`3fcb2d0`), serta perbaikan keterbacaan, kontras WCAG, dan tabel monitoring full-width (`0689e29`).
+
+## [v1.4.0 – v1.5.1] — 2026-11-27
+- Redesign UI Gold Sand & Maroon dengan circular attendance dial & floating pill nav (`c422943`), dashboard Bento Royal Bronze/Terracotta 2-kolom desktop (`5394354`, `511ec1d`), plus auto-ensure periode cut-off `27–26` (`bf3fd30`) dan perbaikan audit checkout/kontras/a11y/filter (`2f99879`).
+
 ## [v1.3.1] — 2026-11-25
 ### Rilis Produksi (`vps-sultanarab` — PM2 `sultan-app`)
 - **Status Otomatis `Libur` di Absensi & Override Masuk oleh Pengelola:**

@@ -12,23 +12,46 @@ const { resolveCutoffPeriod } = require('../utils/recap');
 
 const UPLOAD_ROOT = process.env.UPLOAD_ROOT || path.resolve(__dirname, '../../../storage');
 const PAYSLIPS_DIR = path.join(UPLOAD_ROOT, 'payslips');
+const APP_PUBLIC_URL = process.env.APP_PUBLIC_URL || 'https://absen.sultanarab.store';
+const SAFE_PATH_TOKEN = /^[a-zA-Z0-9_-]{1,64}$/;
+
+function resolveSafePath(baseDir, ...segments) {
+  const base = path.resolve(baseDir);
+  const resolved = path.resolve(base, ...segments);
+  if (resolved !== base && !resolved.startsWith(base + path.sep)) {
+    return null;
+  }
+  return resolved;
+}
 
 if (!fs.existsSync(PAYSLIPS_DIR)) {
   fs.mkdirSync(PAYSLIPS_DIR, { recursive: true });
 }
 
-// Multer storage for PDF payslips
+// Multer storage for PDF payslips (strictly sanitized path tokens)
 const storage = multer.diskStorage({
   destination: (req, file, cb) => {
-    const periodDir = path.join(PAYSLIPS_DIR, req.body.period_id || 'general');
+    const rawPeriod = req.body && req.body.period_id ? String(req.body.period_id).trim() : '';
+    const periodSegment = (!rawPeriod || rawPeriod === 'auto') ? 'general' : rawPeriod;
+    if (!SAFE_PATH_TOKEN.test(periodSegment)) {
+      return cb(new Error('ID periode tidak valid.'));
+    }
+    const periodDir = resolveSafePath(PAYSLIPS_DIR, periodSegment);
+    if (!periodDir) {
+      return cb(new Error('Path periode tidak valid.'));
+    }
     if (!fs.existsSync(periodDir)) {
       fs.mkdirSync(periodDir, { recursive: true });
     }
     cb(null, periodDir);
   },
   filename: (req, file, cb) => {
-    const ext = path.extname(file.originalname);
-    cb(null, `${req.body.employee_id || uuidv4()}_${Date.now()}${ext}`);
+    const rawEmp = req.body && req.body.employee_id ? String(req.body.employee_id).trim() : '';
+    const empSegment = rawEmp || uuidv4();
+    if (!SAFE_PATH_TOKEN.test(empSegment)) {
+      return cb(new Error('ID karyawan tidak valid.'));
+    }
+    cb(null, `${empSegment}_${Date.now()}.pdf`);
   }
 });
 
@@ -221,8 +244,8 @@ router.get('/staff-slips', requireAuth, requireRoles(['owner', 'manager']), asyn
       if (row.phone) {
         const periodText = row.period_label || 'Bulan Ini';
         const msg = row.payslip_id
-          ? `Assalamu’alaikum ${row.employee_name},\nSlip gaji Anda untuk periode *${periodText}* telah diterbitkan oleh manajemen Sultan Arab. Silakan login ke aplikasi SULTAN ARAB APP (http://100.84.77.41:3000) untuk mengunduh slip PDF Anda.\nTerima kasih.`
-          : `Assalamu’alaikum ${row.employee_name},\nNotifikasi dari manajemen Sultan Arab. Akun Anda telah aktif di sistem SULTAN ARAB APP (http://100.84.77.41:3000).\nTerima kasih.`;
+          ? `Assalamu’alaikum ${row.employee_name},\nSlip gaji Anda untuk periode *${periodText}* telah diterbitkan oleh manajemen Sultan Arab. Silakan login ke aplikasi SULTAN ARAB APP (${APP_PUBLIC_URL}) untuk mengunduh slip PDF Anda.\nTerima kasih.`
+          : `Assalamu’alaikum ${row.employee_name},\nNotifikasi dari manajemen Sultan Arab. Akun Anda telah aktif di sistem SULTAN ARAB APP (${APP_PUBLIC_URL}).\nTerima kasih.`;
         waLink = generateWhatsAppLink(row.phone, msg);
       }
       return {
@@ -339,13 +362,14 @@ router.get('/slips/:id/download', requireAuth, async (req, res) => {
       return res.status(404).json({ success: false, error: 'File PDF tidak tersedia untuk slip ini.' });
     }
 
-    const fullPath = path.join(UPLOAD_ROOT, slip.pdf_path);
-    if (!fs.existsSync(fullPath)) {
+    const fullPath = resolveSafePath(UPLOAD_ROOT, slip.pdf_path);
+    if (!fullPath || !fs.existsSync(fullPath)) {
       return res.status(404).json({ success: false, error: 'File fisik tidak ditemukan pada server.' });
     }
 
+    const safeName = String(slip.original_filename || 'Slip_Gaji_Sultan_Arab.pdf').replace(/["\r\n\\]/g, '_');
     res.setHeader('Content-Type', 'application/pdf');
-    res.setHeader('Content-Disposition', `inline; filename="${slip.original_filename || 'Slip_Gaji_Sultan_Arab.pdf'}"`);
+    res.setHeader('Content-Disposition', `inline; filename="${safeName}"`);
     return fs.createReadStream(fullPath).pipe(res);
   } catch (err) {
     console.error('[Download Slip Error]', err);

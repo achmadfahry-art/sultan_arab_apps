@@ -23,7 +23,7 @@
 
 Sistem ini dirancang tanpa ketergantungan pihak ketiga yang mengikat (database mandiri PostgreSQL), siap berjalan di lingkungan server lokal, dan dapat dipindahkan (*lift-and-shift*) ke VPS Linux publik.
 
-## 🌟 Fitur Utama (Versi 1.1.0)
+## 🌟 Fitur Utama (Versi 1.6.7)
 
 ### 🏢 1. Multi-Cabang & Validasi Lokasi Geofencing
 - Mendukung cabang aktif:
@@ -72,7 +72,7 @@ Sistem ini dirancang tanpa ketergantungan pihak ketiga yang mengikat (database m
 - **Dokumentasi Lengkap Setup Produksi & SOP Update**:
   - Lihat [docs/production_cloudflare_deployment.md](docs/production_cloudflare_deployment.md) untuk panduan deploy, migrasi DB, dan backup di `vps-sultanarab`.
 
-### 📊 10. Rekapitulasi Bulanan Cut-Off `27–26`, Analisa & Download PDF (`v1.2.0`)
+### 📊 10. Rekapitulasi Bulanan Cut-Off `27–26`, Analisa & Download PDF (`v1.2.0+`)
 - Periode cut-off rekap bulanan otomatis dihitung dari **tanggal 27 bulan sebelumnya s.d. tanggal 26 bulan berjalan** (contoh: November = `27 Okt – 26 Nov`).
 - Dilengkapi **Analisa Rekap Bulanan** (tingkat ketepatan waktu tim, distribusi shift, sorotan karyawan, dan catatan per staf), rincian tanggal per karyawan, serta tombol **`Download PDF`** (`/api/v1/attendance/monthly-recap/pdf`).
 
