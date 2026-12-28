@@ -4581,7 +4581,9 @@ function openAddEmployeeModal() {
 
             <div class="form-group">
               <label class="form-label">Kode Karyawan:</label>
-              <input type="text" id="add-emp-code" class="form-control" placeholder="Contoh: SA-CRW-06" required>
+              <input type="text" id="add-emp-code" class="form-control" placeholder="Memuat saran kode..." required>
+              <div id="add-emp-code-suggestions" style="display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; align-items: center;"></div>
+              <small style="color: var(--text-muted); font-size: 0.72rem; margin-top: 4px; display: block;">Otomatis menyarankan kode berikutnya yang belum dipakai (termasuk karyawan nonaktif/arsip).</small>
             </div>
             <div class="form-group">
               <label class="form-label">Nama Lengkap:</label>
@@ -4680,6 +4682,40 @@ function openAddEmployeeModal() {
       if (photoImg) { photoImg.src = ''; photoImg.style.display = 'none'; }
       if (photoPlaceholder) photoPlaceholder.style.display = 'flex';
       btnClearPhoto.style.display = 'none';
+    });
+  }
+
+  const codeInput = document.getElementById('add-emp-code');
+  const codeSuggestionsEl = document.getElementById('add-emp-code-suggestions');
+  if (codeInput) {
+    let userEditedCode = false;
+    codeInput.addEventListener('input', () => { userEditedCode = true; });
+    api('/api/v1/employees/next-code?prefix=SA-CRW').then((res) => {
+      if (!document.body.contains(codeInput)) return;
+      if (res && res.ok && res.data && res.data.nextCode) {
+        codeInput.placeholder = `Contoh: ${res.data.nextCode}`;
+        if (!userEditedCode && !codeInput.value.trim()) {
+          codeInput.value = res.data.nextCode;
+        }
+        if (codeSuggestionsEl && Array.isArray(res.data.suggestions)) {
+          codeSuggestionsEl.innerHTML = res.data.suggestions.map(s => `
+            <button type="button" class="btn btn-secondary btn-sm btn-suggest-code" data-code="${escapeHtml(s.nextCode)}" style="padding: 3px 9px; font-size: 0.74rem; border-radius: 999px;">
+              ${escapeHtml(s.nextCode)}
+            </button>
+          `).join('');
+          codeSuggestionsEl.querySelectorAll('.btn-suggest-code').forEach(btn => {
+            btn.addEventListener('click', () => {
+              codeInput.value = btn.dataset.code;
+              userEditedCode = true;
+              codeInput.focus();
+            });
+          });
+        }
+      } else {
+        codeInput.placeholder = 'Contoh: SA-CRW-09';
+      }
+    }).catch(() => {
+      if (document.body.contains(codeInput)) codeInput.placeholder = 'Contoh: SA-CRW-09';
     });
   }
 

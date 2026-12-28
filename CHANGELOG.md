@@ -4,6 +4,11 @@ Semua perubahan penting per rilis versi aplikasi absensi & payroll (`https://abs
 
 ---
 
+## [v1.6.8] — 2026-12-28
+### Auto-Suggestion Kode Karyawan (`GET /api/v1/employees/next-code`)
+- Menambahkan endpoint `GET /api/v1/employees/next-code` (Owner/Manager) yang membaca seluruh `employee_code` (aktif & nonaktif/arsip) untuk menghitung kode kosong berikutnya per prefix dengan menjaga lebar zero-padding (mis. `SA-CRW-09`, `SA-STF-04`, `SA-ADM-02`, `SA-HL-02`, `SA-CK-002`).
+- Modal **Tambah Karyawan Baru** di `apps/web/app.js` kini mengisi otomatis saran kode berikutnya (hanya jika input belum diedit admin) dan menampilkan tombol pill saran kode per prefix untuk 1-klik isi cepat.
+
 ## [v1.6.7] — 2026-12-28
 ### Hardening Keamanan, Bugfix & Pemeliharaan Produksi (`vps-sultanarab`)
 - **Isolasi `/storage`:** Static serving dibatasi hanya `/storage/avatars`; path lain di bawah `/storage/*` (`payslips/`, `attendance-photos/`) mengembalikan `404` sehingga slip gaji dan foto absensi hanya bisa diakses lewat endpoint terautentikasi.

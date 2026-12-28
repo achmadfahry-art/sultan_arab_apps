@@ -62,6 +62,62 @@ router.get('/', requireAuth, async (req, res) => {
   }
 });
 
+// Hitung saran kode karyawan berikutnya per prefix (memasukkan data aktif & nonaktif/arsip)
+function computeNextEmployeeCodes(existingCodes, preferredPrefix = 'SA-CRW') {
+  const groups = new Map();
+  for (const raw of existingCodes) {
+    const m = String(raw || '').trim().toUpperCase().match(/^([A-Z0-9-]+?)-(\d+)$/);
+    if (!m) continue;
+    const prefix = m[1];
+    const numStr = m[2];
+    const num = parseInt(numStr, 10);
+    const prev = groups.get(prefix);
+    if (!prev) {
+      groups.set(prefix, { maxNum: num, width: Math.max(2, numStr.length) });
+    } else {
+      prev.maxNum = Math.max(prev.maxNum, num);
+      prev.width = Math.max(prev.width, numStr.length);
+    }
+  }
+
+  const formatCode = (prefix, maxNum, width) =>
+    `${prefix}-${String(maxNum + 1).padStart(width, '0')}`;
+
+  const cleanPreferred = String(preferredPrefix || 'SA-CRW').trim().toUpperCase().replace(/-+$/, '');
+  const pref = /^[A-Z0-9-]+$/.test(cleanPreferred) ? cleanPreferred : 'SA-CRW';
+  if (!groups.has(pref)) {
+    groups.set(pref, { maxNum: 0, width: 2 });
+  }
+
+  const orderedPrefixes = [pref, ...[...groups.keys()].filter(p => p !== pref).sort()];
+  const suggestions = orderedPrefixes.map(prefix => {
+    const g = groups.get(prefix);
+    return {
+      prefix,
+      nextCode: formatCode(prefix, g.maxNum, g.width)
+    };
+  });
+
+  return {
+    prefix: pref,
+    nextCode: suggestions[0].nextCode,
+    suggestions
+  };
+}
+
+// GET /api/v1/employees/next-code (Owner & Manager)
+router.get('/next-code', requireAuth, requireRoles(['owner', 'manager']), async (req, res) => {
+  try {
+    const result = await db.query('SELECT employee_code FROM employees;');
+    const codes = result.rows.map(r => r.employee_code);
+    const data = computeNextEmployeeCodes(codes, req.query.prefix);
+    return res.json({ success: true, ...data });
+  } catch (err) {
+    console.error('[Next Employee Code Error]', err);
+    return res.status(500).json({ success: false, error: 'Gagal menghitung saran kode karyawan.' });
+  }
+});
+
 // POST /api/v1/employees (Owner & Manager only)
 router.post('/', requireAuth, requireRoles(['owner', 'manager']), async (req, res) => {
   const { employee_code, name, job_title, hire_date, branch_id, is_test_data, phone, day_off, photo_base64, custom_username, custom_password } = req.body;
