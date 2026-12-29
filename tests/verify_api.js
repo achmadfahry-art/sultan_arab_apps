@@ -247,8 +247,8 @@ async function runApiTests() {
   }
   console.log('   OK!', finalizeRes.data.message);
 
-  // 12. Kunjungan luar (Q05)
-  console.log('12. Menguji Absen Kunjungan Luar (Q05: Tidak dapat uang makan)...');
+  // 12. Kunjungan luar (Q05 — uang makan dinonaktifkan mulai 27 Des 2026)
+  console.log('12. Menguji Absen Kunjungan Luar (Q05)...');
   const luarRes = await request('POST', '/api/v1/attendance/check-in', {
     branch_id: branch1.id,
     latitude: -6.1754,
@@ -263,9 +263,9 @@ async function runApiTests() {
     throw new Error('Check-in kunjungan luar gagal: ' + JSON.stringify(luarRes.data));
   }
   if (luarRes.data.isMealAllowanceEligible !== false) {
-    throw new Error('Validasi uang makan gagal: kunjungan luar tidak boleh mendapat uang makan');
+    throw new Error('Validasi gagal: isMealAllowanceEligible harus false');
   }
-  console.log('   OK! Kunjungan luar tercatat tanpa uang makan (Sesuai Q05).');
+  console.log('   OK! Kunjungan luar tercatat dengan isMealAllowanceEligible = false (Sesuai Q05).');
 
   // 13. Upload slip PDF (Q06)
   console.log('13. Pengelola Mengunggah PDF Slip Gaji (Q06)...');

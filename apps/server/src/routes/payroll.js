@@ -403,7 +403,7 @@ router.post('/runs/calculate', requireAuth, requireRoles(['owner', 'manager']), 
 
     const runRes = await client.query(
       `INSERT INTO payroll_runs (period_id, version, status, created_by, notes)
-       VALUES ($1, $2, 'draft', $3, 'Draft kalkulasi otomatis (Kehadiran fisik toko berhak uang makan, kunjungan luar tidak berhak)')
+       VALUES ($1, $2, 'draft', $3, 'Draft kalkulasi otomatis (kebijakan uang makan dicabut mulai periode 27 Des 2026)')
        RETURNING *;`,
       [period_id, nextVersion, req.user.id]
     );
@@ -415,19 +415,19 @@ router.post('/runs/calculate', requireAuth, requireRoles(['owner', 'manager']), 
     const itemsSummary = [];
 
     for (const emp of employees) {
-      // 1. Hitung hari kehadiran yang berhak uang makan (Hadir toko dapat uang makan, Kunjungan luar TIDAK)
+      // 1. Hitung hari hadir fisik (uang makan telah dihapus mulai 27 Des 2026; kolom DB diarsipkan)
       const attHadirRes = await client.query(
-        `SELECT COUNT(DISTINCT s.work_date) as total_hadir_uang_makan
+        `SELECT COUNT(DISTINCT s.work_date) as total_hadir_toko
          FROM attendance_sessions s
          WHERE s.employee_id = $1 
            AND s.work_date >= $2 
            AND s.work_date <= $3
            AND s.status IN ('present', 'late')
-           AND s.is_meal_allowance_eligible = true
            AND (s.attendance_type IS NULL OR s.attendance_type = 'hadir')`,
         [emp.id, period.start_date, period.end_date]
       );
-      const totalHadirUangMakan = parseInt(attHadirRes.rows[0].total_hadir_uang_makan || 0, 10);
+      const totalHadirUangMakan = 0;
+      const totalHadirToko = parseInt(attHadirRes.rows[0].total_hadir_toko || 0, 10);
 
       // Hitung total kunjungan luar
       const attKunjunganRes = await client.query(
@@ -450,12 +450,12 @@ router.post('/runs/calculate', requireAuth, requireRoles(['owner', 'manager']), 
       );
       const totalKomisi = parseFloat(commRes.rows[0].total_komisi || 0);
 
-      // Kalkulasi
+      // Kalkulasi (uang makan dicabut mulai 27 Des 2026)
       const gapokNominal = 2500000; // Data uji acuan
-      const uangMakanRate = 10000;
-      const totalUangMakan = totalHadirUangMakan * uangMakanRate;
+      const uangMakanRate = 0;
+      const totalUangMakan = 0;
 
-      let totalEarnings = gapokNominal + totalUangMakan + totalKomisi;
+      let totalEarnings = gapokNominal + totalKomisi;
       let totalDeductions = 0;
       let netPay = totalEarnings - totalDeductions;
 
@@ -471,12 +471,13 @@ router.post('/runs/calculate', requireAuth, requireRoles(['owner', 'manager']), 
           netPay,
           JSON.stringify({
             employeeName: emp.name,
+            totalHadirToko,
             totalHadirUangMakan,
             totalKunjunganLuar,
             uangMakanRate,
             totalUangMakan,
             totalKomisi,
-            rules: 'Uang makan Rp10.000 hanya untuk absensi hadir fisik toko'
+            rules: 'Komponen uang makan telah dihapus mulai periode 27 Des 2026'
           })
         ]
       );
@@ -487,9 +488,8 @@ router.post('/runs/calculate', requireAuth, requireRoles(['owner', 'manager']), 
         `INSERT INTO payroll_item_lines (item_id, name, kind, quantity, rate, amount, source_reference)
          VALUES 
          ($1, 'Gaji Pokok', 'earning', 1, $2, $2, 'Standar Gaji'),
-         ($1, 'Uang Makan (Hadir Toko)', 'earning', $3, $4, $5, 'Kehadiran berhak uang makan'),
-         ($1, 'Komisi Sales Manual', 'earning', 1, $6, $6, 'Input Manual Manager')`,
-        [itemId, gapokNominal, totalHadirUangMakan, uangMakanRate, totalUangMakan, totalKomisi]
+         ($1, 'Komisi Sales Manual', 'earning', 1, $3, $3, 'Input Manual Manager')`,
+        [itemId, gapokNominal, totalKomisi]
       );
 
       itemsSummary.push({

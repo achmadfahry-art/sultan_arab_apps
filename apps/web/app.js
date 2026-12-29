@@ -5,7 +5,7 @@
  * - Cabang: Kantor Pusat & Cabang Cikarang
  * - Shift: Staff & Admin (Non-Shift 08-17), Crew Toko (Pagi 08-17, Siang 12:00-21), Toleransi 15 Menit
  * - Aturan Absen: Wajib absen masuk, absen pulang bersifat opsional
- * - Uang Makan: Rp10.000 saat hadir toko; tombol Kunjungan Luar tidak dapat uang makan
+ * - Kunjungan Luar: bebas geofence radius toko (uang makan dihapus mulai 27 Des 2026)
  * - Manager PDF Payslip Upload per anggota staf
  * - Integrasi WhatsApp reminder
  */
@@ -895,13 +895,13 @@ function renderAttendance() {
               <div style="display: flex; align-items: center; gap: 6px; font-weight: 700;">
                 ${uiIcon('building', '', 16)} Hadir di Toko / Kantor
               </div>
-              <small style="font-weight: 500; font-size: 0.74rem; opacity: 0.9;">(Dapat Uang Makan Rp10.000)</small>
+              <small style="font-weight: 500; font-size: 0.74rem; opacity: 0.9;">(Wajib dalam radius GPS toko)</small>
             </button>
             <button type="button" id="btn-type-kunjungan" class="btn btn-secondary" style="flex: 1; padding: 10px 12px; font-size: 0.85rem; flex-direction: column; gap: 2px;">
               <div style="display: flex; align-items: center; gap: 6px; font-weight: 700;">
                 ${uiIcon('car', '', 16)} Kunjungan Luar
               </div>
-              <small style="font-weight: 500; font-size: 0.74rem; color: var(--text-muted);">(Tanpa Uang Makan)</small>
+              <small style="font-weight: 500; font-size: 0.74rem; color: var(--text-muted);">(Bebas radius GPS toko)</small>
             </button>
           </div>
         </div>
@@ -1149,13 +1149,12 @@ function renderManagementTabContent() {
                   <th>Jam Masuk</th>
                   <th>Jam Pulang</th>
                   <th>Tipe Hadir</th>
-                  <th>Uang Makan</th>
                   <th>Lokasi GPS</th>
                   <th>Aksi</th>
                 </tr>
               </thead>
               <tbody id="monitoring-table-body">
-                <tr><td colspan="9" class="cell-empty">Memuat monitoring...</td></tr>
+                <tr><td colspan="8" class="cell-empty">Memuat monitoring...</td></tr>
               </tbody>
             </table>
           </div>
@@ -1232,7 +1231,7 @@ function renderManagementTabContent() {
           <div class="card-header">
             <div>
               <h3 class="card-title">${uiIcon('settings', '', 20)} Draft Payroll Periode 27–26</h3>
-              <p class="card-subtitle">Uang makan Rp10.000 hanya untuk hadir fisik toko. Finalisasi oleh Owner.</p>
+              <p class="card-subtitle">Komponen uang makan telah dinonaktifkan mulai periode 27 Des 2026. Finalisasi oleh Owner.</p>
             </div>
             <div class="card-actions">
               <button id="btn-input-commission-modal" class="btn btn-secondary">
@@ -1490,13 +1489,6 @@ function renderManagementRecapTab() {
             <div class="kpi-label">Total Hari Libur</div>
           </div>
         </div>
-        <div class="kpi-card">
-          <div class="kpi-icon kpi-icon-green">${uiIcon('dollar', '', 20)}</div>
-          <div>
-            <div class="kpi-value" id="recap-kpi-uangmakan">-</div>
-            <div class="kpi-label">Total Uang Makan</div>
-          </div>
-        </div>
       </div>
 
       <!-- Panel Analisa Rekap Bulanan -->
@@ -1517,12 +1509,11 @@ function renderManagementRecapTab() {
               <th title="Total jam & upah lembur">Lembur</th>
               <th title="Jumlah hari libur rutin & terjadwal bulan ini">Libur</th>
               <th title="Estimasi jam kerja">Jam Kerja</th>
-              <th title="Uang makan Rp 10.000 / hari hadir fisik">Uang Makan</th>
               <th style="text-align: right;">Aksi</th>
             </tr>
           </thead>
           <tbody id="monthly-recap-table-body">
-            <tr><td colspan="9" class="cell-empty">Memuat data rekapitulasi bulanan...</td></tr>
+            <tr><td colspan="8" class="cell-empty">Memuat data rekapitulasi bulanan...</td></tr>
           </tbody>
         </table>
       </div>
@@ -1640,7 +1631,6 @@ function renderHistory() {
                 <div class="history-sub">${escapeHtml(h.branch_name || '-')}</div>
                 <div class="history-badges">
                   <span class="badge ${statusBadgeClass(h.status)}">${statusLabel(h.status)}</span>
-                  ${isKunjungan ? `<span class="badge badge-warning">Tanpa Uang Makan</span>` : `<span class="badge badge-success">Uang Makan Rp10.000</span>`}
                 </div>
               </div>
             </li>
@@ -1658,14 +1648,12 @@ function renderHistory() {
               <th>Tipe</th>
               <th>Jam Masuk</th>
               <th>Jam Pulang</th>
-              <th>Uang Makan</th>
               <th>Status</th>
             </tr>
           </thead>
           <tbody>
             ${items.map(h => {
               const isKunjungan = h.attendance_type === 'kunjungan_luar';
-              const mealBadge = isKunjungan ? `<span class="badge badge-warning">Rp0 (Kunjungan)</span>` : `<span class="badge badge-success">Rp10.000</span>`;
               return `
                 <tr>
                   <td><strong>${formatDateLong(h.work_date)}</strong></td>
@@ -1677,7 +1665,6 @@ function renderHistory() {
                   </td>
                   <td>${formatTime(h.check_in_time)}</td>
                   <td>${h.check_out_time ? `<span class="badge badge-success" style="font-weight:600;">${formatTime(h.check_out_time)}</span>` : `<span style="color:var(--text-muted);">-</span>`}</td>
-                  <td>${mealBadge}</td>
                   <td><span class="badge ${statusBadgeClass(h.status)}">${statusLabel(h.status)}</span></td>
                 </tr>
               `;
@@ -2422,7 +2409,7 @@ function initAttendanceView() {
       btnTypeKunjungan.className = 'btn btn-secondary';
       document.getElementById('group-branch-select').style.display = 'block';
       document.getElementById('gps-status-box').style.display = 'flex';
-      showToast('Mode Hadir Toko: Wajib di radius toko, dapat uang makan Rp10.000.', 'info');
+      showToast('Mode Hadir Toko: Wajib berada dalam radius GPS toko.', 'info');
     });
 
     btnTypeKunjungan.addEventListener('click', () => {
@@ -2431,7 +2418,7 @@ function initAttendanceView() {
       btnTypeHadir.className = 'btn btn-secondary';
       document.getElementById('group-branch-select').style.display = 'none';
       document.getElementById('gps-status-box').style.display = 'none';
-      showToast('Mode Kunjungan Luar: Bebas radius toko, TIDAK dapat uang makan.', 'warning');
+      showToast('Mode Kunjungan Luar: Bebas radius GPS toko.', 'info');
     });
   }
 
@@ -2822,7 +2809,7 @@ async function loadMonitoringData() {
     if (!tbody) return;
 
     if (res.data.records.length === 0) {
-      tbody.innerHTML = `<tr><td colspan="9" class="cell-empty">Belum ada data kehadiran hari ini.</td></tr>`;
+      tbody.innerHTML = `<tr><td colspan="8" class="cell-empty">Belum ada data kehadiran hari ini.</td></tr>`;
       return;
     }
 
@@ -2830,9 +2817,6 @@ async function loadMonitoringData() {
       const inTime = r.check_in_time ? new Date(r.check_in_time).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' }) : '-';
       const outTime = r.check_out_time ? new Date(r.check_out_time).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' }) : '-';
       const isKunjungan = r.attendance_type === 'kunjungan_luar';
-      const mealText = isKunjungan
-        ? `<span class="badge badge-warning">Rp0 (Kunjungan)</span>`
-        : (r.check_in_time ? `<span class="badge badge-success">Rp10.000</span>` : `-`);
 
       const locBadge = isKunjungan
         ? `<span class="badge badge-info">Luar Kantor</span>`
@@ -2862,7 +2846,6 @@ async function loadMonitoringData() {
           <td data-label="Jam Masuk">${inTime}</td>
           <td data-label="Jam Pulang">${outBadge}</td>
           <td data-label="Tipe Hadir">${tipeHadirHtml}</td>
-          <td data-label="Uang Makan">${mealText}</td>
           <td data-label="Lokasi GPS">${locBadge}</td>
           <td class="cell-actions" data-label="Aksi">
             <button class="btn btn-secondary btn-adjust btn-sm"
@@ -3051,21 +3034,19 @@ async function loadMonthlyRecapData() {
   const kpiKunjungan = document.getElementById('recap-kpi-kunjungan');
   const kpiLembur = document.getElementById('recap-kpi-lembur');
   const kpiLibur = document.getElementById('recap-kpi-libur');
-  const kpiUangMakan = document.getElementById('recap-kpi-uangmakan');
 
   if (kpiEmp) kpiEmp.textContent = summary.totalEmployees ?? 0;
   if (kpiHadir) kpiHadir.textContent = summary.totalHadirFisik ?? 0;
   if (kpiKunjungan) kpiKunjungan.textContent = summary.totalKunjunganLuar ?? 0;
   if (kpiLembur) kpiLembur.textContent = `${summary.totalOvertimeHours ?? 0}j • Rp ${formatNumber(summary.totalOvertimePay || 0)}`;
   if (kpiLibur) kpiLibur.textContent = `${summary.totalLibur ?? 0} hari`;
-  if (kpiUangMakan) kpiUangMakan.textContent = `Rp ${formatNumber(summary.totalUangMakan || 0)}`;
 
   const tbody = document.getElementById('monthly-recap-table-body');
   if (!tbody) return;
 
   const recapList = res.data.recap || [];
   if (recapList.length === 0) {
-    tbody.innerHTML = `<tr><td colspan="9" class="cell-empty">Tidak ada data staf untuk filter ini.</td></tr>`;
+    tbody.innerHTML = `<tr><td colspan="8" class="cell-empty">Tidak ada data staf untuk filter ini.</td></tr>`;
     return;
   }
 
@@ -3097,9 +3078,6 @@ async function loadMonthlyRecapData() {
         </td>
         <td data-label="Jam Kerja">
           ${item.totalJamKerja} j
-        </td>
-        <td data-label="Uang Makan" style="text-align: right;">
-          <strong style="color: var(--primary-red);">Rp ${formatNumber(item.totalUangMakan)}</strong>
         </td>
         <td data-label="Aksi" style="text-align: right;">
           <button class="btn btn-secondary btn-sm btn-recap-detail" onclick="openStaffDailyRecapModalByIndex(${idx})">
@@ -3223,7 +3201,6 @@ window.openStaffDailyRecapModalByIndex = function(idx) {
     const checkIn = r.check_in_label || (r.check_in_time ? new Date(r.check_in_time).toLocaleTimeString('id-ID', { timeZone: 'Asia/Jakarta', hour: '2-digit', minute: '2-digit', hour12: false }) : '-');
     const checkOut = r.check_out_label || (r.check_out_time ? new Date(r.check_out_time).toLocaleTimeString('id-ID', { timeZone: 'Asia/Jakarta', hour: '2-digit', minute: '2-digit', hour12: false }) : '-');
     const dateLabel = r.date_formatted || formatRecapDateLabel(r.work_date || r.date);
-    const mealVal = r.uangMakan ?? r.uang_makan ?? 0;
     const durMin = r.durasiMenit ?? r.durasi_menit ?? 0;
 
     return `
@@ -3234,7 +3211,6 @@ window.openStaffDailyRecapModalByIndex = function(idx) {
         <td style="white-space:nowrap;">${checkIn} - ${checkOut}</td>
         <td>${statusBadge}</td>
         <td>${(durMin / 60).toFixed(1)} jam</td>
-        <td>${mealVal > 0 ? `Rp ${formatNumber(mealVal)}` : '-'}</td>
         ${canEditRecap ? `<td style="text-align:right; white-space:nowrap;">
           <button type="button" class="btn btn-secondary btn-sm" onclick="openRecapAdjustmentByIndex(${idx}, ${rIdx})">
             ${uiIcon('edit', '', 13)} Edit
@@ -3277,10 +3253,6 @@ window.openStaffDailyRecapModalByIndex = function(idx) {
               <div style="font-size: 0.75rem; color: var(--text-muted);">Hari Libur</div>
               <div style="font-size: 1.1rem; font-weight: 700; color: #4338ca;">${item.totalLibur ?? 0} hari</div>
             </div>
-            <div>
-              <div style="font-size: 0.75rem; color: var(--text-muted);">Uang Makan</div>
-              <div style="font-size: 1.1rem; font-weight: 700; color: var(--primary-red);">Rp ${formatNumber(item.totalUangMakan)}</div>
-            </div>
           </div>
 
           ${canEditRecap ? `
@@ -3302,7 +3274,6 @@ window.openStaffDailyRecapModalByIndex = function(idx) {
                   <th>Jam Kerja</th>
                   <th>Status</th>
                   <th>Durasi</th>
-                  <th>Uang Makan</th>
                   ${canEditRecap ? '<th style="text-align:right;">Aksi</th>' : ''}
                 </tr>
               </thead>
@@ -4045,8 +4016,8 @@ function openAdjustmentModal(param) {
             <div class="form-group">
               <label class="form-label" for="adj-type">Tipe Kehadiran:</label>
               <select id="adj-type" class="form-control" required>
-                <option value="hadir" ${currentType === 'hadir' ? 'selected' : ''}>Hadir Toko (Dapat Uang Makan)</option>
-                <option value="kunjungan_luar" ${currentType === 'kunjungan_luar' ? 'selected' : ''}>Kunjungan Luar (Rp0 Uang Makan)</option>
+                <option value="hadir" ${currentType === 'hadir' ? 'selected' : ''}>Hadir Toko</option>
+                <option value="kunjungan_luar" ${currentType === 'kunjungan_luar' ? 'selected' : ''}>Kunjungan Luar</option>
               </select>
             </div>
             <div class="form-group">
@@ -4919,7 +4890,7 @@ async function openRunDetailModal(runId) {
       <div style="background: var(--status-success-bg, #F0FDF4); border: 1px solid #BBF7D0; color: #166534; padding: 12px 14px; border-radius: var(--radius-sm); font-size: 0.85rem; margin-bottom: 14px; display: flex; align-items: flex-start; gap: 8px;">
         ${uiIcon('check-circle', '', 16)}
         <div>
-          <strong>Ketentuan Uang Makan:</strong> Uang makan Rp10.000 hanya dihitung untuk kehadiran fisik toko. Kunjungan luar tidak mendapatkan uang makan.
+          <strong>Kebijakan Payroll:</strong> Komponen uang makan telah dinonaktifkan mulai periode 27 Des 2026 (riwayat lama tetap diarsipkan di database).
         </div>
       </div>
       <div style="margin-bottom: 12px; font-size: 0.9rem;">
@@ -4933,7 +4904,6 @@ async function openRunDetailModal(runId) {
               <th>Karyawan</th>
               <th>Hadir Toko</th>
               <th>Kunjungan Luar</th>
-              <th>Uang Makan</th>
               <th>Total Net Pay</th>
             </tr>
           </thead>
@@ -4943,9 +4913,8 @@ async function openRunDetailModal(runId) {
               return `
                 <tr>
                   <td class="cell-title" data-label="Karyawan"><strong>${escapeHtml(it.employee_name)}</strong></td>
-                  <td data-label="Hadir Toko">${snap.totalHadirUangMakan || 0} hari</td>
+                  <td data-label="Hadir Toko">${snap.totalHadirToko ?? snap.totalHadirUangMakan ?? 0} hari</td>
                   <td data-label="Kunjungan Luar">${snap.totalKunjunganLuar || 0} hari</td>
-                  <td data-label="Uang Makan">Rp ${formatNumber(snap.totalUangMakan || 0)}</td>
                   <td data-label="Total Net Pay"><strong style="color:var(--primary-red);">Rp ${formatNumber(it.net_pay)}</strong></td>
                 </tr>
               `;
@@ -4989,10 +4958,6 @@ function openPayslipDetailModal(slip) {
             <div style="display: flex; justify-content: space-between;">
               <span>Gaji Pokok:</span>
               <span>Rp ${formatNumber(slip.earnings - (snap.totalKomisi || 0) - (snap.totalUangMakan || 0))}</span>
-            </div>
-            <div style="display: flex; justify-content: space-between;">
-              <span>Uang Makan (${snap.totalHadirUangMakan || 0} hari x Rp10.000):</span>
-              <span>Rp ${formatNumber(snap.totalUangMakan || 0)}</span>
             </div>
             ${(snap.totalKomisi || 0) > 0 ? `
               <div style="display: flex; justify-content: space-between;">

@@ -23,7 +23,7 @@
 
 Sistem ini dirancang tanpa ketergantungan pihak ketiga yang mengikat (database mandiri PostgreSQL), siap berjalan di lingkungan server lokal, dan dapat dipindahkan (*lift-and-shift*) ke VPS Linux publik.
 
-## 🌟 Fitur Utama (Versi 1.6.7)
+## 🌟 Fitur Utama (Versi 1.7.0)
 
 ### 🏢 1. Multi-Cabang & Validasi Lokasi Geofencing
 - Mendukung cabang aktif:
@@ -45,9 +45,9 @@ Sistem ini dirancang tanpa ketergantungan pihak ketiga yang mengikat (database m
 - **Pemicu Kamera Bawaan HP**: Dukungan pemicu kamera bawaan Android & iOS (`capture="user"` / `capture="environment"`) yang 100% berfungsi lancar di peramban HP bahkan lewat jaringan HTTP IP tanpa terblokir izin browser.
 - **Auto-Kompresi**: Foto beresolusi tinggi otomatis dioptimalkan ke resolusi optimal (maks. 1280x960 piksel, ~150KB) sebelum diunggah sehingga proses absen instan dan hemat kuota.
 
-### 🍱 4. Uang Makan & Kunjungan Luar
-- **Uang makan Rp10.000** hanya diberikan jika staf hadir secara fisik di area toko/kantor.
-- Disediakan tombol **"Kunjungan Luar"** bagi staf yang bertugas di luar toko: absen berhasil tercatat tanpa batasan radius, namun **tidak mendapatkan uang makan**.
+### 🚗 4. Kunjungan Luar (Bebas Radius GPS)
+- Disediakan tombol **"Kunjungan Luar"** bagi staf yang bertugas di luar toko sehingga absen tercatat tanpa batasan radius GPS toko.
+- Fitur uang makan telah dinonaktifkan mulai periode `27 Des 2026` (riwayat sebelumnya diarsipkan di database).
 
 ### 📄 5. Pusat Unggah Slip Gaji PDF Pengelola
 - Disediakan khusus di **Dashboard Pengelola (`#management`) ➔ Tab "Slip Gaji PDF & Payroll"** untuk **Manager (Fauzi)** dan **Owner**.

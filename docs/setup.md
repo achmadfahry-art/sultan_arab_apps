@@ -112,7 +112,7 @@ Untuk memastikan database dan seluruh endpoint API bekerja sesuai blueprint dan 
 ```bash
 npm test
 ```
-Script pengujian memverifikasi 24 tabel database, login, validasi GPS Haversine radius 150m, presensi masuk & pulang, presensi kunjungan luar (tanpa uang makan), upload slip PDF oleh Manager, link reminder WhatsApp, pengunduhan slip PDF oleh staf, serta retensi foto 7 hari.
+Script pengujian memverifikasi 24 tabel database, login, validasi GPS Haversine radius 150m, presensi masuk & pulang, presensi kunjungan luar (bebas radius GPS), upload slip PDF oleh Manager, link reminder WhatsApp, pengunduhan slip PDF oleh staf, serta retensi foto 7 hari.
 
 ---
 
@@ -139,7 +139,7 @@ Aplikasi dapat diakses langsung oleh perangkat apa pun di jaringan Tailscale:
      Otomatis aktif saat diakses melalui `localhost` atau alamat HTTPS Tailscale **`https://fahry-work.tail0f1c60.ts.net`**. Dilengkapi tombol **"🔄 Balik Kamera"** untuk berganti antara kamera depan dan belakang.
    - Foto otomatis dioptimalkan ukurannya oleh sistem sehingga pengiriman data absen sangat cepat dan hemat kuota.
 2. **Presensi Mandiri (Q02)**: Crew toko dapat memilih shift (Pagi 08:00–17:00 atau Siang 12:30–21:00) secara mandiri saat absen masuk.
-3. **Kunjungan Luar (Q05)**: Gunakan tombol **"Kunjungan Luar"** jika sedang bertugas di luar toko (tidak mendapat uang makan Rp10.000).
+3. **Kunjungan Luar (Q05)**: Gunakan tombol **"Kunjungan Luar"** jika sedang bertugas di luar toko (bebas radius GPS). Fitur uang makan telah dinonaktifkan mulai periode `27 Des 2026`.
 4. **Pusat Unggah Slip Gaji PDF Pengelola (Q06 & Q07)**:
    - Fitur unggah PDF telah **disatukan di satu tempat**: **Dashboard Pengelola (`#management`) ➔ Tab "Slip Gaji PDF & Payroll"** (hanya untuk Manager & Owner).
    - Manager/Owner dapat mengunggah berkas PDF untuk tiap-tiap nama staf dan langsung mengirimkan notifikasi via tautan WhatsApp (Q011).

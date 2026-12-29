@@ -187,14 +187,12 @@ function generateMonthlyRecapPdf(data, branchFilterLabel = 'Semua Cabang') {
   const kpiY2 = doc.y + 27;
   doc.text('Total Staf Aktif', 48, kpiY1, { size: 7.5, rgb: [0.4, 0.45, 0.52] });
   doc.text(`${summary.totalEmployees || 0} orang`, 48, kpiY2, { size: 10, bold: true });
-  doc.text('Hadir Toko / Kunjungan', 142, kpiY1, { size: 7.5, rgb: [0.4, 0.45, 0.52] });
-  doc.text(`${summary.totalHadirFisik || 0} / ${summary.totalKunjunganLuar || 0}`, 142, kpiY2, { size: 10, bold: true });
-  doc.text('Lembur / Terlambat', 265, kpiY1, { size: 7.5, rgb: [0.4, 0.45, 0.52] });
-  doc.text(`${summary.totalOvertimeHours || 0}j (${formatRp(summary.totalOvertimePay || 0)}) / ${summary.totalTerlambat || 0}x`, 265, kpiY2, { size: 9, bold: true });
-  doc.text('Disiplin Tepat Waktu', 370, kpiY1, { size: 7.5, rgb: [0.4, 0.45, 0.52] });
-  doc.text(`${analytics.on_time_rate_pct ?? 100}%`, 370, kpiY2, { size: 10, bold: true, rgb: [0.06, 0.5, 0.25] });
-  doc.text('Total Uang Makan', 548, kpiY1, { size: 7.5, align: 'right', rgb: [0.4, 0.45, 0.52] });
-  doc.text(formatRp(summary.totalUangMakan || 0), 548, kpiY2, { size: 10, bold: true, align: 'right', rgb: [0.78, 0.05, 0.05] });
+  doc.text('Hadir Toko / Kunjungan', 155, kpiY1, { size: 7.5, rgb: [0.4, 0.45, 0.52] });
+  doc.text(`${summary.totalHadirFisik || 0} / ${summary.totalKunjunganLuar || 0}`, 155, kpiY2, { size: 10, bold: true });
+  doc.text('Lembur / Terlambat', 295, kpiY1, { size: 7.5, rgb: [0.4, 0.45, 0.52] });
+  doc.text(`${summary.totalOvertimeHours || 0}j (${formatRp(summary.totalOvertimePay || 0)}) / ${summary.totalTerlambat || 0}x`, 295, kpiY2, { size: 9, bold: true });
+  doc.text('Disiplin Tepat Waktu', 548, kpiY1, { size: 7.5, align: 'right', rgb: [0.4, 0.45, 0.52] });
+  doc.text(`${analytics.on_time_rate_pct ?? 100}%`, 548, kpiY2, { size: 10, bold: true, align: 'right', rgb: [0.06, 0.5, 0.25] });
   doc.y += 50;
 
   // 3. Analisa Rekap Bulanan
@@ -215,14 +213,13 @@ function generateMonthlyRecapPdf(data, branchFilterLabel = 'Semua Cabang') {
     doc.rect(36, doc.y, 523, 18, [0.93, 0.95, 0.97]);
     const ty = doc.y + 12;
     doc.text('Karyawan', 42, ty, { size: 8, bold: true });
-    doc.text('Cabang', 175, ty, { size: 8, bold: true });
-    doc.text('Hadir', 282, ty, { size: 8, bold: true, align: 'right' });
-    doc.text('Kunj.', 318, ty, { size: 8, bold: true, align: 'right' });
-    doc.text('Lmb', 352, ty, { size: 8, bold: true, align: 'right' });
-    doc.text('Telat', 386, ty, { size: 8, bold: true, align: 'right' });
-    doc.text('Libur', 422, ty, { size: 8, bold: true, align: 'right' });
-    doc.text('Jam', 456, ty, { size: 8, bold: true, align: 'right' });
-    doc.text('Uang Makan', 553, ty, { size: 8, bold: true, align: 'right' });
+    doc.text('Cabang', 195, ty, { size: 8, bold: true });
+    doc.text('Hadir', 332, ty, { size: 8, bold: true, align: 'right' });
+    doc.text('Kunj.', 375, ty, { size: 8, bold: true, align: 'right' });
+    doc.text('Lembur', 422, ty, { size: 8, bold: true, align: 'right' });
+    doc.text('Telat', 465, ty, { size: 8, bold: true, align: 'right' });
+    doc.text('Libur', 508, ty, { size: 8, bold: true, align: 'right' });
+    doc.text('Jam', 553, ty, { size: 8, bold: true, align: 'right' });
     doc.y += 22;
   };
 
@@ -236,15 +233,14 @@ function generateMonthlyRecapPdf(data, branchFilterLabel = 'Semua Cabang') {
       drawSummaryHeader();
     }
     const ry = doc.y + 8;
-    doc.text(truncateText(`${emp.employee_name}`, 25), 42, ry, { size: 8.2, bold: true });
-    doc.text(truncateText(emp.branch_name || '-', 17), 175, ry, { size: 7.8, rgb: [0.35, 0.4, 0.48] });
-    doc.text(String(emp.total_hadir_fisik || 0), 282, ry, { size: 8.2, align: 'right' });
-    doc.text(String(emp.total_kunjungan_luar || 0), 318, ry, { size: 8.2, align: 'right' });
-    doc.text(emp.total_overtime_hours > 0 ? `${emp.total_overtime_hours}j` : String(emp.total_lembur || 0), 352, ry, { size: 8.2, align: 'right' });
-    doc.text(String(emp.total_terlambat || 0), 386, ry, { size: 8.2, align: 'right' });
-    doc.text(String(emp.total_libur || 0), 422, ry, { size: 8.2, align: 'right' });
-    doc.text(`${emp.total_jam_kerja || 0}j`, 456, ry, { size: 8.2, align: 'right' });
-    doc.text(formatRp(emp.total_uang_makan || 0), 553, ry, { size: 8.2, bold: true, align: 'right' });
+    doc.text(truncateText(`${emp.employee_name}`, 28), 42, ry, { size: 8.2, bold: true });
+    doc.text(truncateText(emp.branch_name || '-', 22), 195, ry, { size: 7.8, rgb: [0.35, 0.4, 0.48] });
+    doc.text(String(emp.total_hadir_fisik || 0), 332, ry, { size: 8.2, align: 'right' });
+    doc.text(String(emp.total_kunjungan_luar || 0), 375, ry, { size: 8.2, align: 'right' });
+    doc.text(emp.total_overtime_hours > 0 ? `${emp.total_overtime_hours}j` : String(emp.total_lembur || 0), 422, ry, { size: 8.2, align: 'right' });
+    doc.text(String(emp.total_terlambat || 0), 465, ry, { size: 8.2, align: 'right' });
+    doc.text(String(emp.total_libur || 0), 508, ry, { size: 8.2, align: 'right' });
+    doc.text(`${emp.total_jam_kerja || 0}j`, 553, ry, { size: 8.2, bold: true, align: 'right' });
     doc.y += 14;
     doc.hline(doc.y);
     doc.y += 3;
@@ -260,12 +256,11 @@ function generateMonthlyRecapPdf(data, branchFilterLabel = 'Semua Cabang') {
     doc.rect(36, doc.y, 523, 15, [0.94, 0.95, 0.97]);
     const dy = doc.y + 10.5;
     doc.text('Tanggal', 42, dy, { size: 7.5, bold: true });
-    doc.text('Shift', 142, dy, { size: 7.5, bold: true });
-    doc.text('Tipe', 268, dy, { size: 7.5, bold: true });
-    doc.text('Masuk - Pulang', 345, dy, { size: 7.5, bold: true });
-    doc.text('Status', 430, dy, { size: 7.5, bold: true });
-    doc.text('Durasi', 492, dy, { size: 7.5, bold: true, align: 'right' });
-    doc.text('Makan', 553, dy, { size: 7.5, bold: true, align: 'right' });
+    doc.text('Shift', 148, dy, { size: 7.5, bold: true });
+    doc.text('Tipe', 288, dy, { size: 7.5, bold: true });
+    doc.text('Masuk - Pulang', 368, dy, { size: 7.5, bold: true });
+    doc.text('Status', 462, dy, { size: 7.5, bold: true });
+    doc.text('Durasi', 553, dy, { size: 7.5, bold: true, align: 'right' });
     doc.y += 18;
   };
 
@@ -292,15 +287,13 @@ function generateMonthlyRecapPdf(data, branchFilterLabel = 'Semua Cabang') {
       const statusText = r.status === 'late' ? 'Terlambat' : 'Tepat Waktu';
       const typeText = r.isKunjungan ? 'Kunjungan' : 'Hadir Toko';
       const hoursText = `${((r.durasiMenit || 0) / 60).toFixed(1)}j`;
-      const mealText = r.uangMakan > 0 ? formatRp(r.uangMakan) : '-';
 
-      doc.text(truncateText(r.date_formatted || r.work_date || r.date || '-', 18), 42, ry, { size: 7.6, bold: true });
-      doc.text(truncateText(r.shift_name || '-', 24), 142, ry, { size: 7.5 });
-      doc.text(typeText, 268, ry, { size: 7.5 });
-      doc.text(`${r.check_in_label || '-'} - ${r.check_out_label || '-'}`, 345, ry, { size: 7.5 });
-      doc.text(statusText, 430, ry, { size: 7.5, rgb: r.status === 'late' ? [0.75, 0.1, 0.1] : [0.06, 0.5, 0.25] });
-      doc.text(hoursText, 492, ry, { size: 7.5, align: 'right' });
-      doc.text(mealText, 553, ry, { size: 7.5, align: 'right' });
+      doc.text(truncateText(r.date_formatted || r.work_date || r.date || '-', 20), 42, ry, { size: 7.6, bold: true });
+      doc.text(truncateText(r.shift_name || '-', 26), 148, ry, { size: 7.5 });
+      doc.text(typeText, 288, ry, { size: 7.5 });
+      doc.text(`${r.check_in_label || '-'} - ${r.check_out_label || '-'}`, 368, ry, { size: 7.5 });
+      doc.text(statusText, 462, ry, { size: 7.5, rgb: r.status === 'late' ? [0.75, 0.1, 0.1] : [0.06, 0.5, 0.25] });
+      doc.text(hoursText, 553, ry, { size: 7.5, align: 'right' });
       doc.y += 12;
       doc.hline(doc.y, 36, 559, [0.91, 0.92, 0.94], 0.4);
       doc.y += 2;

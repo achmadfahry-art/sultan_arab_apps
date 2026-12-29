@@ -118,9 +118,9 @@ router.post('/check-in', requireAuth, async (req, res) => {
   const branchRes = await db.query(`SELECT * FROM branches WHERE id = $1`, [targetBranchId]);
   const branch = branchRes.rows[0] || {};
 
-  // Tipe Absensi: 'kunjungan_luar' vs 'hadir'
+  // Tipe Absensi: 'kunjungan_luar' vs 'hadir' (uang makan dihapus mulai 27 Des 2026; kolom DB disimpan sebagai arsip)
   const isKunjunganLuar = attendance_type === 'kunjungan_luar';
-  const isMealEligible = !isKunjunganLuar; // Kunjungan Luar TIDAK dapat uang makan
+  const isMealEligible = false;
 
   // Hitung Jarak GPS
   let distanceM = null;
@@ -252,10 +252,10 @@ router.post('/check-in', requireAuth, async (req, res) => {
     return res.status(201).json({
       success: true,
       message: isKunjunganLuar
-        ? 'Absen Kunjungan Luar berhasil dicatat (Tidak mendapat uang makan).'
+        ? 'Absen Kunjungan Luar berhasil dicatat.'
         : (initialStatus === 'late'
             ? 'Absen masuk berhasil dicatat (Status: Terlambat > 15 menit).'
-            : 'Absen masuk berhasil dicatat oleh server! Uang makan Rp10.000 aktif.'),
+            : 'Absen masuk berhasil dicatat oleh server!'),
       event: recordedEvent,
       branch: {
         id: branch.id,
@@ -745,7 +745,7 @@ router.post('/adjustments', requireAuth, requireRoles(['owner', 'manager']), asy
       const effectiveStatus = new_status || beforeData.status;
       const effectiveType = new_attendance_type || beforeData.attendance_type || 'hadir';
       const effectiveShiftId = new_shift_id || beforeData.shift_id;
-      const mealEligible = effectiveType === 'hadir' && (effectiveStatus === 'present' || effectiveStatus === 'late');
+      const mealEligible = false; // Kebijakan uang makan dicabut mulai 27 Des 2026 (kolom DB diarsipkan)
       const effectiveOvertimeHours = (effectiveType === 'kunjungan_luar' || effectiveStatus === 'off')
         ? 0
         : (hasOvertimeHours ? parsedOvertimeHours : (beforeData.overtime_hours || 0));
@@ -782,7 +782,7 @@ router.post('/adjustments', requireAuth, requireRoles(['owner', 'manager']), asy
       }
       const effectiveStatus = new_status || 'present';
       const effectiveType = new_attendance_type || 'hadir';
-      const mealEligible = effectiveType === 'hadir' && (effectiveStatus === 'present' || effectiveStatus === 'late');
+      const mealEligible = false; // Kebijakan uang makan dicabut mulai 27 Des 2026 (kolom DB diarsipkan)
       const effectiveOvertimeHours = (effectiveType === 'kunjungan_luar' || effectiveStatus === 'off')
         ? 0
         : (hasOvertimeHours ? parsedOvertimeHours : 0);

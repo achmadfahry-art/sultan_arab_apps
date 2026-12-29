@@ -276,7 +276,7 @@ async function buildMonthlyRecapData({ rawYear, rawMonth, rawPeriod, branchId, u
       if (isPagi) totalShiftPagi++;
       if (isSiang) totalShiftSiang++;
       if (s.status === 'late') totalTerlambat++;
-      if (s.is_meal_allowance_eligible && isHadir) totalUangMakan += 10000;
+      // Uang makan dinonaktifkan per kebijakan 27 Des 2026; kolom DB disimpan sebagai arsip
 
       let durasiMenit = 0;
       const isWorkedStatus = s.status === 'present' || s.status === 'late';
@@ -297,7 +297,7 @@ async function buildMonthlyRecapData({ rawYear, rawMonth, rawPeriod, branchId, u
         ? DAY_NAMES_SHORT[new Date(Date.UTC(dateParts[0], dateParts[1] - 1, dateParts[2])).getUTCDay()]
         : '';
 
-      const mealAmount = (s.is_meal_allowance_eligible && isHadir) ? 10000 : 0;
+      const mealAmount = 0;
 
       return {
         session_id: s.session_id,
@@ -454,7 +454,7 @@ async function buildMonthlyRecapData({ rawYear, rawMonth, rawPeriod, branchId, u
   if (mostOvertime) {
     insights.push(`Shift lembur terbanyak: ${mostOvertime.employee_name} (${mostOvertime.total_lembur} shift lembur).`);
   }
-  insights.push(`Distribusi shift periode ini: Shift Pagi ${totalShiftPagi}x, Shift Siang ${totalShiftSiang}x, Lembur ${totalOvertimeHours} jam (${totalLembur} hari, Rp ${totalOvertimePay.toLocaleString('id-ID')}); estimasi total uang makan Rp ${totalUangMakan.toLocaleString('id-ID')}.`);
+  insights.push(`Distribusi shift periode ini: Shift Pagi ${totalShiftPagi}x, Shift Siang ${totalShiftSiang}x, Lembur ${totalOvertimeHours} jam (${totalLembur} hari, Rp ${totalOvertimePay.toLocaleString('id-ID')}).`);
 
   const grandTotal = {
     totalKaryawan: recap.length,

@@ -4,6 +4,13 @@ Semua perubahan penting per rilis versi aplikasi absensi & payroll (`https://abs
 
 ---
 
+## [v1.7.0] — 2026-12-29
+### Penghapusan Fitur Uang Makan (Arsip Database Dipertahankan)
+- **Kebijakan Kantor Baru (`27 Des 2026`):** Fitur uang makan dihapus dari seluruh antarmuka (Form Absen, Monitoring Harian, Riwayat Staf, Modal Koreksi, Rekap Bulanan, Modal Rincian, Draft Payroll, Detail Slip) dan ekspor PDF Rekap Bulanan untuk **semua periode**.
+- **Arsip Database Utuh:** Kolom `attendance_sessions.is_meal_allowance_eligible` **tidak dihapus**. Data pra-kebijakan (`604` sesi, `2 Okt – 26 Des 2026`) dibiarkan utuh di database; sesi mulai periode berjalan (`>= 2026-12-27`, termasuk `27–29 Des 2026`) dinolkan (`false`).
+- **Kunjungan Luar Tetap Dipertahankan:** Tombol `Kunjungan Luar` tetap aktif sebagai penanda bebas radius GPS toko (tanpa label/hitungan uang makan).
+- **Perhitungan & API:** `attendance.js` selalu menyimpan `is_meal_allowance_eligible = false`; `recap.js` menghitung `totalUangMakan = 0` & menghapus ringkasan uang makan dari analisa; `payroll.js` meniadakan line `Uang Makan (Hadir Toko)` dari draft kalkulasi baru; `pdf.js` merapikan tata letak 4 KPI & kolom tanpa uang makan.
+
 ## [v1.6.8] — 2026-12-28
 ### Auto-Suggestion Kode Karyawan (`GET /api/v1/employees/next-code`)
 - Menambahkan endpoint `GET /api/v1/employees/next-code` (Owner/Manager) yang membaca seluruh `employee_code` (aktif & nonaktif/arsip) untuk menghitung kode kosong berikutnya per prefix dengan menjaga lebar zero-padding (mis. `SA-CRW-09`, `SA-STF-04`, `SA-ADM-02`, `SA-HL-02`, `SA-CK-002`).
