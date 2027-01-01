@@ -608,4 +608,119 @@ router.delete('/:id/photo', requireAuth, requireRoles(['owner', 'manager']), asy
   }
 });
 
+// PATCH /api/v1/employees/:id/branch (Owner & Manager)
+router.patch('/:id/branch', requireAuth, requireRoles(['owner', 'manager']), async (req, res) => {
+  const { id } = req.params;
+  const { branch_id, keep_old_access = false } = req.body || {};
+
+  if (!branch_id || !String(branch_id).trim()) {
+    return res.status(400).json({ success: false, error: 'Cabang tujuan (branch_id) wajib diisi.' });
+  }
+  const targetBranchId = String(branch_id).trim();
+  const keepOldAccess = Boolean(keep_old_access);
+
+  if (!req.user.isOwner) {
+    const allowed = Array.isArray(req.user.accessibleBranchIds) && req.user.accessibleBranchIds.includes(targetBranchId);
+    if (!allowed) {
+      return res.status(403).json({ success: false, error: 'Anda tidak memiliki akses ke cabang tujuan tersebut.' });
+    }
+  }
+
+  const client = await db.getClient();
+  try {
+    await client.query('BEGIN');
+
+    const empRes = await client.query(
+      'SELECT id, user_id, name, employee_code FROM employees WHERE id = $1 AND active = true FOR UPDATE;',
+      [id]
+    );
+    if (empRes.rows.length === 0) {
+      await client.query('ROLLBACK');
+      return res.status(404).json({ success: false, error: 'Karyawan aktif tidak ditemukan.' });
+    }
+    const emp = empRes.rows[0];
+
+    const branchRes = await client.query(
+      'SELECT id, name, code FROM branches WHERE id = $1 AND active = true;',
+      [targetBranchId]
+    );
+    if (branchRes.rows.length === 0) {
+      await client.query('ROLLBACK');
+      return res.status(404).json({ success: false, error: 'Cabang tujuan aktif tidak ditemukan.' });
+    }
+    const targetBranch = branchRes.rows[0];
+
+    const currentAssignRes = await client.query(
+      `SELECT id, branch_id
+       FROM employee_assignments
+       WHERE employee_id = $1 AND is_primary = true
+       ORDER BY valid_from DESC, created_at DESC
+       LIMIT 1;`,
+      [emp.id]
+    );
+    const fromBranchId = currentAssignRes.rows[0]?.branch_id || null;
+
+    if (fromBranchId !== targetBranchId) {
+      await client.query(
+        `UPDATE employee_assignments
+         SET is_primary = false, valid_to = CURRENT_DATE
+         WHERE employee_id = $1 AND is_primary = true;`,
+        [emp.id]
+      );
+      await client.query(
+        `INSERT INTO employee_assignments (employee_id, branch_id, valid_from, is_primary)
+         VALUES ($1, $2, CURRENT_DATE, true);`,
+        [emp.id, targetBranchId]
+      );
+    }
+
+    if (emp.user_id) {
+      if (!keepOldAccess && fromBranchId && fromBranchId !== targetBranchId) {
+        await client.query(
+          'DELETE FROM user_branch_access WHERE user_id = $1 AND branch_id = $2;',
+          [emp.user_id, fromBranchId]
+        );
+      }
+      await client.query(
+        'INSERT INTO user_branch_access (user_id, branch_id) VALUES ($1, $2) ON CONFLICT DO NOTHING;',
+        [emp.user_id, targetBranchId]
+      );
+    }
+
+    await client.query('COMMIT');
+
+    await logAudit({
+      actorId: req.user.id,
+      action: 'UPDATE_EMPLOYEE_BRANCH',
+      entityType: 'employees',
+      entityId: emp.id,
+      changes: {
+        from_branch_id: fromBranchId,
+        to_branch_id: targetBranchId,
+        branch_name: targetBranch.name,
+        keep_old_access: keepOldAccess
+      },
+      ipAddress: req.ip
+    });
+
+    return res.json({
+      success: true,
+      employee_id: emp.id,
+      from_branch_id: fromBranchId,
+      to_branch_id: targetBranchId,
+      branch_name: targetBranch.name,
+      keep_old_access: keepOldAccess
+    });
+  } catch (err) {
+    await client.query('ROLLBACK').catch(() => {});
+    if (err && err.code === '22P02') {
+      return res.status(400).json({ success: false, error: 'Format ID karyawan atau cabang tidak valid.' });
+    }
+    console.error('[Update Employee Branch Error]', err);
+    return res.status(500).json({ success: false, error: 'Gagal memindahkan cabang karyawan.' });
+  } finally {
+    client.release();
+  }
+});
+
 module.exports = router;

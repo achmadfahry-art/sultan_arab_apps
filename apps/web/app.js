@@ -1295,6 +1295,7 @@ function renderManagementTabContent() {
                   <th>Radius</th>
                   <th>Koordinat</th>
                   <th>Alamat</th>
+                  <th>Aksi</th>
                 </tr>
               </thead>
               <tbody id="master-branch-body">
@@ -3589,6 +3590,9 @@ async function loadMasterData() {
             <button class="btn btn-secondary btn-sm btn-edit-name-action" data-id="${e.id}" title="Edit nama karyawan">
               ${uiIcon('edit', '', 14)} Edit Nama
             </button>
+            <button class="btn btn-secondary btn-sm btn-change-emp-branch" data-id="${e.id}" title="Pindahkan karyawan ke cabang lain">
+              ${uiIcon('building', '', 14)} Pindah Cabang
+            </button>
             <button class="btn btn-secondary btn-sm btn-edit-username-action" data-id="${e.id}" title="Ganti username login karyawan">
               ${uiIcon('user', '', 14)} Ganti Username
             </button>
@@ -3649,6 +3653,13 @@ async function loadMasterData() {
         openUpdateEmployeeDayOffModal(btn.dataset.id, btn.dataset.name, btn.dataset.dayoff || 'Ahad');
       });
     });
+
+    document.querySelectorAll('.btn-change-emp-branch').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const emp = empRes.data.employees.find(x => x.id === btn.dataset.id);
+        if (emp) openChangeEmployeeBranchModal(emp);
+      });
+    });
   }
 
   const btnAdd = document.getElementById('btn-add-employee-modal');
@@ -3656,6 +3667,8 @@ async function loadMasterData() {
 
   const btnAddBranch = document.getElementById('btn-add-branch-modal');
   if (btnAddBranch) btnAddBranch.addEventListener('click', openAddBranchModal);
+
+  bindBranchRowActions();
 }
 
 async function loadScheduleForms() {
@@ -5003,10 +5016,10 @@ function closeModal() {
   if (container) container.innerHTML = '';
 }
 
-// --- Cabang: Render Baris & Modal Tambah Cabang ---
+// --- Cabang: Render Baris & Modal Tambah/Edit Cabang ---
 function renderBranchRows() {
   if (!state.branches.length) {
-    return `<tr><td colspan="4" class="cell-empty">Belum ada cabang. Klik "+ Cabang" untuk menambahkan.</td></tr>`;
+    return `<tr><td colspan="5" class="cell-empty">Belum ada cabang. Klik "+ Cabang" untuk menambahkan.</td></tr>`;
   }
   return state.branches.map(b => {
     const hasCoord = b.latitude && b.longitude;
@@ -5019,9 +5032,25 @@ function renderBranchRows() {
           ${hasCoord ? `<a href="https://www.google.com/maps?q=${encodeURIComponent(b.latitude + ',' + b.longitude)}" target="_blank" rel="noopener" style="display:inline-flex; align-items:center; gap:4px;">${uiIcon('map-pin', '', 13)} ${coordText}</a>` : '-'}
         </td>
         <td class="cell-full" data-label="Alamat">${escapeHtml(b.address || '-')}</td>
+        <td class="cell-actions" data-label="Aksi">
+          <button type="button" class="btn btn-secondary btn-sm btn-edit-branch" data-id="${escapeHtml(b.id)}" title="Edit detail dan koordinat cabang">
+            ${uiIcon('edit', '', 14)} Edit
+          </button>
+        </td>
       </tr>
     `;
   }).join('');
+}
+
+function bindBranchRowActions() {
+  const tbody = document.getElementById('master-branch-body');
+  if (!tbody) return;
+  tbody.querySelectorAll('.btn-edit-branch').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const branch = state.branches.find(x => String(x.id) === String(btn.dataset.id));
+      if (branch) openEditBranchModal(branch);
+    });
+  });
 }
 
 // Mengurai teks koordinat "lat, lon" atau tautan Google Maps berisi koordinat.
@@ -5039,6 +5068,166 @@ function parseCoordinateText(text) {
     }
   }
   return null;
+}
+
+function isHttpMapsUrl(text) {
+  const raw = String(text || '').trim();
+  return /^https?:\/\//i.test(raw);
+}
+
+// Parse "lat, lon" / full Google Maps URL secara instan, atau resolve tautan pendek via backend.
+async function resolveBranchCoordInput(text, hintEl) {
+  const raw = String(text || '').trim();
+  if (!raw) {
+    if (hintEl) {
+      hintEl.style.color = '';
+      hintEl.textContent = 'Dipakai untuk validasi radius absen. Bisa tempel "lat, lon" atau tautan Google Maps (termasuk maps.app.goo.gl).';
+    }
+    return null;
+  }
+
+  const instant = parseCoordinateText(raw);
+  if (instant) {
+    if (hintEl) {
+      hintEl.style.color = '#137333';
+      hintEl.textContent = `✅ Terbaca: ${instant.lat.toFixed(6)}, ${instant.lon.toFixed(6)}`;
+    }
+    return instant;
+  }
+
+  if (isHttpMapsUrl(raw)) {
+    if (hintEl) {
+      hintEl.style.color = '#1E40AF';
+      hintEl.textContent = '⏳ Mengambil koordinat dari tautan Google Maps...';
+    }
+    const res = await api('/api/v1/branches/resolve-maps-url', {
+      method: 'POST',
+      body: JSON.stringify({ url: raw })
+    });
+    if (res.ok && res.data && res.data.success && res.data.latitude != null && res.data.longitude != null) {
+      const lat = parseFloat(res.data.latitude);
+      const lon = parseFloat(res.data.longitude);
+      if (Number.isFinite(lat) && Number.isFinite(lon) && Math.abs(lat) <= 90 && Math.abs(lon) <= 180) {
+        if (hintEl) {
+          hintEl.style.color = '#137333';
+          hintEl.textContent = `✅ Koordinat ditemukan: ${lat.toFixed(6)}, ${lon.toFixed(6)}`;
+        }
+        return { lat, lon, resolvedUrl: res.data.resolvedUrl || raw };
+      }
+    }
+    if (hintEl) {
+      hintEl.style.color = 'var(--primary-red)';
+      hintEl.textContent = `⚠️ ${(res.data && res.data.error) || 'Gagal mengambil koordinat dari tautan Google Maps.'}`;
+    }
+    return null;
+  }
+
+  if (hintEl) {
+    hintEl.style.color = 'var(--primary-red)';
+    hintEl.textContent = '⚠️ Koordinat belum terbaca. Format: lat, lon atau tempel link Google Maps.';
+  }
+  return null;
+}
+
+function wireBranchCoordControls({ coordInput, coordHint, resolveBtn, gpsBtn }) {
+  let resolving = false;
+
+  const triggerResolve = async (showEmptyHint = false) => {
+    const val = coordInput.value.trim();
+    if (!val) {
+      if (showEmptyHint && coordHint) {
+        coordHint.style.color = 'var(--primary-red)';
+        coordHint.textContent = '⚠️ Tempel koordinat atau link Google Maps terlebih dahulu.';
+      }
+      return null;
+    }
+    if (resolving) return null;
+    resolving = true;
+    if (resolveBtn) {
+      resolveBtn.disabled = true;
+      resolveBtn.textContent = 'Memproses...';
+    }
+    try {
+      const coord = await resolveBranchCoordInput(val, coordHint);
+      if (coord) {
+        coordInput.value = `${coord.lat.toFixed(7)}, ${coord.lon.toFixed(7)}`;
+      }
+      return coord;
+    } finally {
+      resolving = false;
+      if (resolveBtn) {
+        resolveBtn.disabled = false;
+        resolveBtn.textContent = 'Ambil Koordinat';
+      }
+    }
+  };
+
+  coordInput.addEventListener('input', () => {
+    const val = coordInput.value.trim();
+    if (!val) {
+      coordHint.style.color = '';
+      coordHint.textContent = 'Dipakai untuk validasi radius absen. Bisa tempel "lat, lon" atau tautan Google Maps (termasuk maps.app.goo.gl).';
+      return;
+    }
+    const c = parseCoordinateText(val);
+    if (c) {
+      coordHint.style.color = '#137333';
+      coordHint.textContent = `✅ Terbaca: ${c.lat.toFixed(6)}, ${c.lon.toFixed(6)}`;
+    } else if (isHttpMapsUrl(val)) {
+      coordHint.style.color = '#1E40AF';
+      coordHint.textContent = '🔗 Link Google Maps terdeteksi — klik "Ambil Koordinat" atau keluar dari kolom.';
+    } else {
+      coordHint.style.color = 'var(--primary-red)';
+      coordHint.textContent = '⚠️ Koordinat belum terbaca. Format: lat, lon atau tempel link Google Maps.';
+    }
+  });
+
+  coordInput.addEventListener('paste', () => {
+    setTimeout(() => {
+      const val = coordInput.value.trim();
+      if (val && !parseCoordinateText(val) && isHttpMapsUrl(val)) {
+        triggerResolve(false);
+      }
+    }, 0);
+  });
+
+  coordInput.addEventListener('blur', () => {
+    const val = coordInput.value.trim();
+    if (val && !parseCoordinateText(val) && isHttpMapsUrl(val)) {
+      triggerResolve(false);
+    }
+  });
+
+  if (resolveBtn) {
+    resolveBtn.addEventListener('click', () => triggerResolve(true));
+  }
+
+  if (gpsBtn) {
+    gpsBtn.addEventListener('click', (ev) => {
+      const btn = ev.currentTarget;
+      if (!navigator.geolocation) {
+        showToast('Browser tidak mendukung GPS.', 'error');
+        return;
+      }
+      btn.disabled = true;
+      btn.textContent = 'Mengambil lokasi...';
+      navigator.geolocation.getCurrentPosition(
+        (pos) => {
+          coordInput.value = `${pos.coords.latitude.toFixed(7)}, ${pos.coords.longitude.toFixed(7)}`;
+          coordInput.dispatchEvent(new Event('input'));
+          btn.disabled = false;
+          btn.innerHTML = `${uiIcon('map-pin', '', 16)} Gunakan Lokasi Saya Saat Ini`;
+          showToast(`Lokasi diambil (akurasi ±${Math.round(pos.coords.accuracy)}m).`, 'success');
+        },
+        (err) => {
+          btn.disabled = false;
+          btn.innerHTML = `${uiIcon('map-pin', '', 16)} Gunakan Lokasi Saya Saat Ini`;
+          showToast('Gagal mengambil lokasi: ' + err.message, 'error');
+        },
+        { enableHighAccuracy: true, timeout: 10000 }
+      );
+    });
+  }
 }
 
 function openAddBranchModal() {
@@ -5074,13 +5263,16 @@ function openAddBranchModal() {
             </div>
             <div class="form-group">
               <label class="form-label" for="add-branch-coord">Koordinat Lokasi Toko</label>
-              <input type="text" id="add-branch-coord" class="form-control" placeholder="-6.2122736, 107.0218103 atau tempel link Google Maps">
-              <small id="add-branch-coord-hint" class="form-hint">Dipakai untuk validasi radius absen. Tautan pendek maps.app.goo.gl tidak memuat koordinat — buka dulu lalu salin koordinatnya.</small>
+              <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:stretch;">
+                <input type="text" id="add-branch-coord" class="form-control" style="flex:1 1 220px;" placeholder="-6.2122736, 107.0218103 atau tempel link maps.app.goo.gl">
+                <button type="button" id="btn-add-branch-resolve-coord" class="btn btn-secondary" style="white-space:nowrap;">Ambil Koordinat</button>
+              </div>
+              <small id="add-branch-coord-hint" class="form-hint">Dipakai untuk validasi radius absen. Bisa tempel "lat, lon" atau tautan Google Maps (termasuk maps.app.goo.gl).</small>
             </div>
             <button type="button" id="btn-branch-use-my-location" class="btn btn-secondary btn-block">
               ${uiIcon('map-pin', '', 16)} Gunakan Lokasi Saya Saat Ini
             </button>
-            <p class="form-hint" style="margin-top: 10px;">Shift Pagi (08:00–17:00), Siang (12:00–21:00), &amp; Lembur (08:00–21:00) otomatis dibuat untuk cabang baru.</p>
+            <p class="form-hint" style="margin-top: 10px;">Shift Pagi (08:00–17:00) &amp; Siang (12:00–21:00) otomatis dibuat untuk cabang baru.</p>
           </div>
           <div class="modal-footer">
             <button type="button" class="btn btn-secondary" onclick="closeModal()">Batal</button>
@@ -5095,51 +5287,31 @@ function openAddBranchModal() {
 
   const coordInput = document.getElementById('add-branch-coord');
   const coordHint = document.getElementById('add-branch-coord-hint');
-  coordInput.addEventListener('input', () => {
-    if (!coordInput.value.trim()) {
-      coordHint.style.color = '';
-      return;
-    }
-    const c = parseCoordinateText(coordInput.value);
-    coordHint.style.color = c ? '#137333' : 'var(--primary-red)';
-    coordHint.textContent = c ? `✅ Terbaca: ${c.lat.toFixed(6)}, ${c.lon.toFixed(6)}` : '⚠️ Koordinat belum terbaca. Format: lat, lon';
-  });
-
-  document.getElementById('btn-branch-use-my-location').addEventListener('click', (ev) => {
-    const btn = ev.currentTarget;
-    if (!navigator.geolocation) {
-      showToast('Browser tidak mendukung GPS.', 'error');
-      return;
-    }
-    btn.disabled = true;
-    btn.textContent = 'Mengambil lokasi...';
-    navigator.geolocation.getCurrentPosition(
-      (pos) => {
-        coordInput.value = `${pos.coords.latitude.toFixed(7)}, ${pos.coords.longitude.toFixed(7)}`;
-        coordInput.dispatchEvent(new Event('input'));
-        btn.disabled = false;
-        btn.textContent = '📍 Gunakan Lokasi Saya Saat Ini';
-        showToast(`Lokasi diambil (akurasi ±${Math.round(pos.coords.accuracy)}m).`, 'success');
-      },
-      (err) => {
-        btn.disabled = false;
-        btn.textContent = '📍 Gunakan Lokasi Saya Saat Ini';
-        showToast('Gagal mengambil lokasi: ' + err.message, 'error');
-      },
-      { enableHighAccuracy: true, timeout: 10000 }
-    );
+  wireBranchCoordControls({
+    coordInput,
+    coordHint,
+    resolveBtn: document.getElementById('btn-add-branch-resolve-coord'),
+    gpsBtn: document.getElementById('btn-branch-use-my-location')
   });
 
   document.getElementById('form-add-branch').addEventListener('submit', async (e) => {
     e.preventDefault();
     const coordText = coordInput.value.trim();
-    const coord = coordText ? parseCoordinateText(coordText) : null;
-    if (coordText && !coord) {
-      showToast('Koordinat tidak valid. Gunakan format: lat, lon', 'error');
-      return;
+    const submitBtn = document.getElementById('btn-submit-branch');
+    let coord = null;
+    if (coordText) {
+      submitBtn.disabled = true;
+      submitBtn.textContent = 'Memeriksa koordinat...';
+      coord = await resolveBranchCoordInput(coordText, coordHint);
+      if (!coord) {
+        submitBtn.disabled = false;
+        submitBtn.innerHTML = `${uiIcon('check', '', 16)} Simpan Cabang`;
+        showToast('Koordinat belum valid. Gunakan format "lat, lon" atau tautan Google Maps yang valid.', 'error');
+        return;
+      }
+      coordInput.value = `${coord.lat.toFixed(7)}, ${coord.lon.toFixed(7)}`;
     }
 
-    const submitBtn = document.getElementById('btn-submit-branch');
     submitBtn.disabled = true;
     submitBtn.textContent = 'Menyimpan...';
 
@@ -5156,18 +5328,219 @@ function openAddBranchModal() {
     });
 
     submitBtn.disabled = false;
-    submitBtn.textContent = 'Simpan Cabang';
+    submitBtn.innerHTML = `${uiIcon('check', '', 16)} Simpan Cabang`;
 
     if (res.ok && res.data.success) {
       showToast(`Cabang "${res.data.branch.name}" berhasil ditambahkan!`, 'success');
       closeModal();
       await loadInitialData();
       const tbody = document.getElementById('master-branch-body');
-      if (tbody) tbody.innerHTML = renderBranchRows();
+      if (tbody) {
+        tbody.innerHTML = renderBranchRows();
+        bindBranchRowActions();
+      }
       const kpi = document.getElementById('kpi-total-cabang');
       if (kpi) kpi.textContent = state.branches.length;
     } else {
       showToast(res.data.error || 'Gagal menambah cabang.', 'error');
+    }
+  });
+}
+
+function openEditBranchModal(branch) {
+  const modalContainer = document.getElementById('modal-container');
+  const initialCoord = (branch.latitude && branch.longitude)
+    ? `${parseFloat(branch.latitude)}, ${parseFloat(branch.longitude)}`
+    : '';
+  modalContainer.innerHTML = `
+    <div class="modal-overlay active" onclick="if(event.target===this) closeModal()">
+      <div class="modal-card">
+        <div class="modal-header" style="background: linear-gradient(135deg, var(--primary-red), #9E0000);">
+          <h3 style="font-size: 1.1rem; font-weight: 700; color: #fff; display: flex; align-items: center; gap: 8px;">
+            ${uiIcon('edit', '', 18)} Edit Cabang
+          </h3>
+          <button type="button" class="btn btn-secondary" onclick="closeModal()" style="color:#fff; background:none; border:none; font-size:1.2rem; cursor:pointer;">✕</button>
+        </div>
+        <form id="form-edit-branch">
+          <div class="modal-body">
+            <div style="background: var(--bg-hover, #F8FAFC); border: 1px solid var(--border-color, #E2E8F0); padding: 10px 14px; border-radius: var(--radius-sm); margin-bottom: 14px; font-size: 0.85rem; color: var(--text-muted);">
+              <strong>Kode Cabang:</strong> <span class="cell-code">${escapeHtml(branch.code || '-')}</span>
+            </div>
+            <div class="form-row-2">
+              <div class="form-group">
+                <label class="form-label" for="edit-branch-name">Nama Cabang</label>
+                <input type="text" id="edit-branch-name" class="form-control" value="${escapeHtml(branch.name || '')}" maxlength="150" required>
+              </div>
+              <div class="form-group">
+                <label class="form-label" for="edit-branch-radius">Radius Absen (meter)</label>
+                <input type="number" id="edit-branch-radius" class="form-control" value="${escapeHtml(String(branch.radius_m || 150))}" min="10" max="5000" required>
+              </div>
+            </div>
+            <div class="form-group">
+              <label class="form-label" for="edit-branch-address">Alamat</label>
+              <input type="text" id="edit-branch-address" class="form-control" value="${escapeHtml(branch.address || '')}" placeholder="Alamat lengkap cabang">
+            </div>
+            <div class="form-group">
+              <label class="form-label" for="edit-branch-coord">Koordinat Lokasi Toko</label>
+              <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:stretch;">
+                <input type="text" id="edit-branch-coord" class="form-control" style="flex:1 1 220px;" value="${escapeHtml(initialCoord)}" placeholder="-6.2122736, 107.0218103 atau tempel link maps.app.goo.gl">
+                <button type="button" id="btn-edit-branch-resolve-coord" class="btn btn-secondary" style="white-space:nowrap;">Ambil Koordinat</button>
+              </div>
+              <small id="edit-branch-coord-hint" class="form-hint">Dipakai untuk validasi radius absen. Bisa tempel "lat, lon" atau tautan Google Maps (termasuk maps.app.goo.gl).</small>
+            </div>
+            <button type="button" id="btn-edit-branch-use-my-location" class="btn btn-secondary btn-block">
+              ${uiIcon('map-pin', '', 16)} Gunakan Lokasi Saya Saat Ini
+            </button>
+          </div>
+          <div class="modal-footer">
+            <button type="button" class="btn btn-secondary" onclick="closeModal()">Batal</button>
+            <button type="submit" id="btn-submit-edit-branch" class="btn btn-primary">
+              ${uiIcon('check', '', 16)} Simpan Perubahan
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  `;
+
+  const coordInput = document.getElementById('edit-branch-coord');
+  const coordHint = document.getElementById('edit-branch-coord-hint');
+  wireBranchCoordControls({
+    coordInput,
+    coordHint,
+    resolveBtn: document.getElementById('btn-edit-branch-resolve-coord'),
+    gpsBtn: document.getElementById('btn-edit-branch-use-my-location')
+  });
+
+  document.getElementById('form-edit-branch').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const coordText = coordInput.value.trim();
+    const submitBtn = document.getElementById('btn-submit-edit-branch');
+    let coord = null;
+    if (coordText) {
+      submitBtn.disabled = true;
+      submitBtn.textContent = 'Memeriksa koordinat...';
+      coord = await resolveBranchCoordInput(coordText, coordHint);
+      if (!coord) {
+        submitBtn.disabled = false;
+        submitBtn.innerHTML = `${uiIcon('check', '', 16)} Simpan Perubahan`;
+        showToast('Koordinat belum valid. Gunakan format "lat, lon" atau tautan Google Maps yang valid.', 'error');
+        return;
+      }
+      coordInput.value = `${coord.lat.toFixed(7)}, ${coord.lon.toFixed(7)}`;
+    }
+
+    submitBtn.disabled = true;
+    submitBtn.textContent = 'Menyimpan...';
+
+    const res = await api(`/api/v1/branches/${encodeURIComponent(branch.id)}`, {
+      method: 'PATCH',
+      body: JSON.stringify({
+        name: document.getElementById('edit-branch-name').value.trim(),
+        address: document.getElementById('edit-branch-address').value.trim(),
+        radius_m: document.getElementById('edit-branch-radius').value,
+        latitude: coord ? coord.lat : null,
+        longitude: coord ? coord.lon : null
+      })
+    });
+
+    submitBtn.disabled = false;
+    submitBtn.innerHTML = `${uiIcon('check', '', 16)} Simpan Perubahan`;
+
+    if (res.ok && res.data.success) {
+      showToast(`Cabang "${res.data.branch ? res.data.branch.name : branch.name}" berhasil diperbarui!`, 'success');
+      closeModal();
+      await loadInitialData();
+      const tbody = document.getElementById('master-branch-body');
+      if (tbody) {
+        tbody.innerHTML = renderBranchRows();
+        bindBranchRowActions();
+      }
+    } else {
+      showToast((res.data && res.data.error) || 'Gagal memperbarui cabang.', 'error');
+    }
+  });
+}
+
+function openChangeEmployeeBranchModal(emp) {
+  const modalContainer = document.getElementById('modal-container');
+  const branchOptions = state.branches.map(b => {
+    const isCurrent = String(b.id) === String(emp.branch_id);
+    return `<option value="${escapeHtml(b.id)}">${escapeHtml(b.name)}${isCurrent ? ' (Saat ini)' : ''}</option>`;
+  }).join('');
+
+  modalContainer.innerHTML = `
+    <div class="modal-overlay active" onclick="if(event.target===this) closeModal()">
+      <div class="modal-card">
+        <div class="modal-header" style="background: linear-gradient(135deg, var(--primary-red), #9E0000);">
+          <h3 style="font-size: 1.1rem; font-weight: 700; color: #fff; display: flex; align-items: center; gap: 8px;">
+            ${uiIcon('building', '', 18)} Pindah Cabang Karyawan
+          </h3>
+          <button type="button" class="btn btn-secondary" onclick="closeModal()" style="color:#fff; background:none; border:none; font-size:1.2rem; cursor:pointer;">✕</button>
+        </div>
+        <form id="form-change-emp-branch">
+          <div class="modal-body">
+            <div style="background: var(--bg-hover, #F8FAFC); border: 1px solid var(--border-color, #E2E8F0); padding: 10px 14px; border-radius: var(--radius-sm); margin-bottom: 14px; font-size: 0.85rem;">
+              <div><strong>${escapeHtml(emp.name)}</strong> <span class="cell-code">${escapeHtml(emp.employee_code || '-')}</span></div>
+              <div style="color: var(--text-muted); margin-top: 4px;">Cabang saat ini: <strong>${escapeHtml(emp.branch_name || 'Kantor Pusat')}</strong></div>
+            </div>
+            <div class="form-group">
+              <label class="form-label" for="change-emp-branch-select">Cabang Tujuan</label>
+              <select id="change-emp-branch-select" class="form-control" required>
+                <option value="">-- Pilih cabang tujuan --</option>
+                ${branchOptions}
+              </select>
+            </div>
+            <div class="form-group" style="margin-top: 12px;">
+              <label style="display:flex; align-items:flex-start; gap:8px; cursor:pointer; font-size:0.9rem;">
+                <input type="checkbox" id="change-emp-keep-old-access" style="margin-top:3px;">
+                <span>Pertahankan akses absen di cabang lama</span>
+              </label>
+              <small class="form-hint" style="display:block; margin-top:4px;">Jika tidak dicentang, karyawan dipindahkan penuh dan akses absen di cabang lama dicabut.</small>
+            </div>
+          </div>
+          <div class="modal-footer">
+            <button type="button" class="btn btn-secondary" onclick="closeModal()">Batal</button>
+            <button type="submit" id="btn-submit-change-emp-branch" class="btn btn-primary">
+              ${uiIcon('check', '', 16)} Simpan Perpindahan
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  `;
+
+  document.getElementById('form-change-emp-branch').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const targetBranchId = document.getElementById('change-emp-branch-select').value;
+    const keepOldAccess = document.getElementById('change-emp-keep-old-access').checked;
+    if (!targetBranchId) {
+      showToast('Pilih cabang tujuan terlebih dahulu.', 'error');
+      return;
+    }
+
+    const submitBtn = document.getElementById('btn-submit-change-emp-branch');
+    submitBtn.disabled = true;
+    submitBtn.textContent = 'Menyimpan...';
+
+    const res = await api(`/api/v1/employees/${encodeURIComponent(emp.id)}/branch`, {
+      method: 'PATCH',
+      body: JSON.stringify({
+        branch_id: targetBranchId,
+        keep_old_access: keepOldAccess
+      })
+    });
+
+    submitBtn.disabled = false;
+    submitBtn.innerHTML = `${uiIcon('check', '', 16)} Simpan Perpindahan`;
+
+    if (res.ok && res.data.success) {
+      showToast(`Cabang "${emp.name}" berhasil dipindahkan ke ${res.data.branch_name || 'cabang baru'}!`, 'success');
+      closeModal();
+      await loadInitialData();
+      await loadMasterData();
+    } else {
+      showToast((res.data && res.data.error) || 'Gagal memindahkan cabang karyawan.', 'error');
     }
   });
 }
