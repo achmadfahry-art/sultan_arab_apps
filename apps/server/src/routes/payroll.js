@@ -3,11 +3,11 @@ const router = express.Router();
 const fs = require('fs');
 const path = require('path');
 const multer = require('multer');
-const { v4: uuidv4 } = require('uuid');
+const { randomUUID } = require('crypto');
 const db = require('../db');
 const { requireAuth, requireRoles } = require('../middleware/auth');
 const { logAudit } = require('../utils/audit');
-const { sendWhatsAppNotification, generateWhatsAppLink } = require('../utils/whatsapp');
+const { generateWhatsAppLink } = require('../utils/whatsapp');
 const { resolveCutoffPeriod } = require('../utils/recap');
 
 const UPLOAD_ROOT = process.env.UPLOAD_ROOT || path.resolve(__dirname, '../../../storage');
@@ -47,7 +47,7 @@ const storage = multer.diskStorage({
   },
   filename: (req, file, cb) => {
     const rawEmp = req.body && req.body.employee_id ? String(req.body.employee_id).trim() : '';
-    const empSegment = rawEmp || uuidv4();
+    const empSegment = rawEmp || randomUUID();
     if (!SAFE_PATH_TOKEN.test(empSegment)) {
       return cb(new Error('ID karyawan tidak valid.'));
     }
@@ -668,7 +668,7 @@ router.post('/runs/:id/finalize', requireAuth, requireRoles(['owner']), async (r
         `INSERT INTO payslips (item_id, employee_id, period_id, storage_path, published_at, access_token)
          VALUES ($1, $2, $3, $4, CURRENT_TIMESTAMP, $5)
          ON CONFLICT DO NOTHING;`,
-        [item.id, item.employee_id, runRes.rows[0].period_id, storagePath, uuidv4()]
+        [item.id, item.employee_id, runRes.rows[0].period_id, storagePath, randomUUID()]
       );
     }
 

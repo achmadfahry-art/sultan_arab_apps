@@ -2,7 +2,7 @@ const express = require('express');
 const router = express.Router();
 const fs = require('fs');
 const path = require('path');
-const { v4: uuidv4 } = require('uuid');
+const { randomUUID } = require('crypto');
 const db = require('../db');
 const { requireAuth, requireRoles } = require('../middleware/auth');
 const { calculateDistanceMeters } = require('../utils/geo');
@@ -146,7 +146,7 @@ router.post('/check-in', requireAuth, async (req, res) => {
     }
   }
 
-  const eventId = uuidv4();
+  const eventId = randomUUID();
   const workDate = getJakartaDateStr();
   let photoPath = null;
 
@@ -318,7 +318,7 @@ router.post('/check-out', requireAuth, async (req, res) => {
   }
 
   const workDate = getJakartaDateStr();
-  const eventId = uuidv4();
+  const eventId = randomUUID();
   let photoPath = null;
 
   const client = await db.getClient();

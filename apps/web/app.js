@@ -5717,30 +5717,56 @@ function openUpdateEmployeePhotoModal(emp) {
   }
 
   if (btnDelete) {
-    btnDelete.addEventListener('click', async () => {
-      if (!confirm(`Hapus foto untuk karyawan ${emp.name}?`)) return;
-      btnDelete.disabled = true;
-      btnDelete.textContent = 'Menghapus...';
+    btnDelete.addEventListener('click', () => {
+      setModalHtml(`
+        <div class="modal-overlay active" onclick="if(event.target===this) closeModal()">
+          <div class="modal-card" style="max-width: 400px;">
+            <div class="modal-header" style="background: linear-gradient(135deg, var(--primary-red), #9E0000); color: #fff;">
+              <h3 style="font-size: 1.05rem; font-weight: 700; color: #fff;">Konfirmasi Hapus Foto</h3>
+              <button type="button" class="btn btn-secondary" onclick="closeModal()" style="color:#fff; background:none; border:none; font-size:1.2rem; cursor:pointer;">✕</button>
+            </div>
+            <div class="modal-body">
+              <p style="font-size: 0.92rem; color: var(--text-main); margin: 0;">
+                Hapus foto untuk karyawan <strong>${escapeHtml(emp.name)}</strong>?
+              </p>
+            </div>
+            <div class="modal-footer" style="display: flex; gap: 8px; justify-content: flex-end;">
+              <button type="button" class="btn btn-secondary" onclick="closeModal()">Batal</button>
+              <button type="button" id="btn-confirm-delete-emp-photo" class="btn btn-primary">
+                ${uiIcon('trash', '', 14)} Hapus Foto
+              </button>
+            </div>
+          </div>
+        </div>
+      `);
 
-      const res = await api(`/api/v1/employees/${emp.id}/photo`, {
-        method: 'DELETE'
-      });
+      const btnConfirmDelete = document.getElementById('btn-confirm-delete-emp-photo');
+      if (btnConfirmDelete) {
+        btnConfirmDelete.addEventListener('click', async () => {
+          btnConfirmDelete.disabled = true;
+          btnConfirmDelete.textContent = 'Menghapus...';
 
-      btnDelete.disabled = false;
-      btnDelete.innerHTML = `${uiIcon('trash', '', 14)} Hapus Foto`;
+          const res = await api(`/api/v1/employees/${emp.id}/photo`, {
+            method: 'DELETE'
+          });
 
-      if (res.ok && res.data.success) {
-        showToast('Foto karyawan berhasil dihapus.', 'success');
-        if (state.user && state.user.id === emp.user_id) {
-          state.user.avatarUrl = null;
-          render();
-          attachShellEvents();
-          attachViewEvents();
-        }
-        closeModal();
-        loadMasterData();
-      } else {
-        showToast(res.data.error || 'Gagal menghapus foto karyawan.', 'error');
+          btnConfirmDelete.disabled = false;
+          btnConfirmDelete.innerHTML = `${uiIcon('trash', '', 14)} Hapus Foto`;
+
+          if (res.ok && res.data.success) {
+            showToast('Foto karyawan berhasil dihapus.', 'success');
+            if (state.user && state.user.id === emp.user_id) {
+              state.user.avatarUrl = null;
+              render();
+              attachShellEvents();
+              attachViewEvents();
+            }
+            closeModal();
+            loadMasterData();
+          } else {
+            showToast(res.data.error || 'Gagal menghapus foto karyawan.', 'error');
+          }
+        });
       }
     });
   }

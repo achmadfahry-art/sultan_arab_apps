@@ -9,12 +9,13 @@ const RETENTION_DAYS = 7; // Sesuai keputusan Q09
 async function cleanupOldPhotos() {
   console.log(`[Retensi Foto] Memeriksa foto absensi lebih lama dari ${RETENTION_DAYS} hari...`);
   try {
-    const res = await db.query(`
-      SELECT id, photo_path, server_time 
-      FROM attendance_events 
-      WHERE server_time < CURRENT_TIMESTAMP - INTERVAL '${RETENTION_DAYS} days' 
-        AND photo_path IS NOT NULL;
-    `);
+    const res = await db.query(
+      `SELECT id, photo_path, server_time
+       FROM attendance_events
+       WHERE server_time < CURRENT_TIMESTAMP - make_interval(days => $1)
+         AND photo_path IS NOT NULL;`,
+      [RETENTION_DAYS]
+    );
 
     console.log(`[Retensi Foto] Ditemukan ${res.rows.length} foto kedaluwarsa.`);
     let deletedCount = 0;
@@ -39,6 +40,11 @@ async function cleanupOldPhotos() {
     }
 
     console.log(`[Retensi Foto Selesai] Berhasil membersihkan ${deletedCount} berkas foto lawas.`);
+
+    const sessionRes = await db.query(
+      `DELETE FROM sessions WHERE expires_at < CURRENT_TIMESTAMP - INTERVAL '7 days';`
+    );
+    console.log(`[Retensi Sesi] Berhasil menghapus ${sessionRes.rowCount} sesi kedaluwarsa (>7 hari).`);
   } catch (err) {
     console.error('[Retensi Foto Error]', err.message);
     process.exitCode = 1;

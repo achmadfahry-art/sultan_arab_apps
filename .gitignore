@@ -38,3 +38,7 @@ $RECYCLE.BIN/
 
 # Binaries
 *.exe
+
+# Local design file
+docs/sultanarab_apps_redesign.figcraft
+

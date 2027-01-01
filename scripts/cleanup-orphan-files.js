@@ -10,9 +10,9 @@
 const fs = require('fs');
 const path = require('path');
 const { Pool } = require('pg');
-require('dotenv').config();
+require('dotenv').config({ path: path.resolve(__dirname, '../.env') });
 
-const STORAGE_ROOT = path.resolve(__dirname, '..', 'storage');
+const STORAGE_ROOT = process.env.UPLOAD_ROOT || path.resolve(__dirname, '..', 'storage');
 const APPLY = process.argv.includes('--apply');
 
 const pool = new Pool({
