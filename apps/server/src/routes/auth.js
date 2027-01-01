@@ -29,11 +29,57 @@ function saveAvatarBase64(base64Data, prefix = 'user') {
   }
 }
 
+const LOGIN_MAX_ATTEMPTS = 10;
+const LOGIN_WINDOW_MS = 15 * 60 * 1000;
+const loginAttempts = new Map();
+
+function getLoginAttemptKey(req, identifier) {
+  return `${req.ip || 'unknown'}:${String(identifier || '').trim().toLowerCase()}`;
+}
+
+function isLoginRateLimited(key) {
+  const now = Date.now();
+  const entry = loginAttempts.get(key);
+  if (!entry) return false;
+  if (now - entry.firstAt > LOGIN_WINDOW_MS) {
+    loginAttempts.delete(key);
+    return false;
+  }
+  return entry.count >= LOGIN_MAX_ATTEMPTS;
+}
+
+function recordFailedLogin(key) {
+  const now = Date.now();
+  if (loginAttempts.size > 500) {
+    for (const [k, v] of loginAttempts) {
+      if (now - v.firstAt > LOGIN_WINDOW_MS) loginAttempts.delete(k);
+    }
+  }
+  const entry = loginAttempts.get(key);
+  if (!entry || now - entry.firstAt > LOGIN_WINDOW_MS) {
+    loginAttempts.set(key, { count: 1, firstAt: now });
+  } else {
+    entry.count += 1;
+  }
+}
+
+function generateTempPassword() {
+  return crypto.randomBytes(6).toString('base64url');
+}
+
 // POST /api/v1/auth/login
 router.post('/login', async (req, res) => {
   const { login_identifier, password } = req.body;
   if (!login_identifier || !password) {
     return res.status(400).json({ success: false, error: 'Username dan password wajib diisi.' });
+  }
+
+  const attemptKey = getLoginAttemptKey(req, login_identifier);
+  if (isLoginRateLimited(attemptKey)) {
+    return res.status(429).json({
+      success: false,
+      error: 'Terlalu banyak percobaan login gagal. Silakan coba lagi dalam 15 menit.'
+    });
   }
 
   try {
@@ -47,6 +93,7 @@ router.post('/login', async (req, res) => {
     );
 
     if (userRes.rows.length === 0) {
+      recordFailedLogin(attemptKey);
       return res.status(401).json({ success: false, error: 'Username atau password tidak sesuai.' });
     }
 
@@ -57,8 +104,11 @@ router.post('/login', async (req, res) => {
 
     const passwordMatch = await bcrypt.compare(password, user.password_hash);
     if (!passwordMatch) {
+      recordFailedLogin(attemptKey);
       return res.status(401).json({ success: false, error: 'Username atau password tidak sesuai.' });
     }
+
+    loginAttempts.delete(attemptKey);
 
     // Generate session token
     const rawToken = crypto.randomBytes(32).toString('hex');
@@ -209,6 +259,12 @@ router.post('/change-password', requireAuth, async (req, res) => {
       [newHash, req.user.id]
     );
 
+    // Revoke other active sessions so compromised devices are logged out
+    await db.query(
+      `UPDATE sessions SET revoked_at = CURRENT_TIMESTAMP WHERE user_id = $1 AND id != $2 AND revoked_at IS NULL`,
+      [req.user.id, req.user.sessionId]
+    );
+
     await logAudit({
       actorId: req.user.id,
       action: 'CHANGE_PASSWORD',
@@ -236,7 +292,7 @@ router.post('/reset-password', requireAuth, requireRoles(['owner', 'manager']), 
     return res.status(400).json({ success: false, error: 'ID user yang akan direset wajib disertakan.' });
   }
 
-  const passToSet = (new_password && new_password.trim().length >= 6) ? new_password.trim() : 'sultan123';
+  const passToSet = (new_password && new_password.trim().length >= 6) ? new_password.trim() : generateTempPassword();
 
   try {
     const targetRes = await db.query(

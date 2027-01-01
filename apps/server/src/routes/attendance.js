@@ -157,15 +157,15 @@ router.post('/check-in', requireAuth, async (req, res) => {
 
   const eventId = uuidv4();
   const workDate = getJakartaDateStr();
-  const photoPath = saveBase64Photo(photo_base64, employeeId, workDate, eventId);
+  let photoPath = null;
 
   const client = await db.getClient();
   try {
     await client.query('BEGIN');
 
-    // Cek atau buat attendance_session untuk hari ini
+    // Cek atau buat attendance_session untuk hari ini (FOR UPDATE cegah race condition)
     let sessionRes = await client.query(
-      `SELECT id, status FROM attendance_sessions WHERE employee_id = $1 AND work_date = $2`,
+      `SELECT id, status FROM attendance_sessions WHERE employee_id = $1 AND work_date = $2 FOR UPDATE`,
       [employeeId, workDate]
     );
 
@@ -215,6 +215,9 @@ router.post('/check-in', requireAuth, async (req, res) => {
         [chosenShiftId, initialStatus, isKunjunganLuar ? 'kunjungan_luar' : 'hadir', isMealEligible, sessionId]
       );
     }
+
+    // Simpan foto hanya setelah seluruh validasi & cek duplikat lolos
+    photoPath = saveBase64Photo(photo_base64, employeeId, workDate, eventId);
 
     // Insert attendance event
     const eventRes = await client.query(
@@ -273,6 +276,12 @@ router.post('/check-in', requireAuth, async (req, res) => {
     });
   } catch (err) {
     await client.query('ROLLBACK');
+    if (photoPath) {
+      try {
+        const savedFile = path.join(UPLOAD_ROOT, photoPath);
+        if (fs.existsSync(savedFile)) fs.unlinkSync(savedFile);
+      } catch (_) {}
+    }
     console.error('[Check-In Error]', err);
     return res.status(500).json({ success: false, error: 'Gagal mencatat absen masuk: ' + err.message });
   } finally {
@@ -318,115 +327,137 @@ router.post('/check-out', requireAuth, async (req, res) => {
   }
 
   const workDate = getJakartaDateStr();
-
-  const sessionRes = await db.query(
-    `SELECT id, branch_id, status FROM attendance_sessions WHERE employee_id = $1 AND work_date = $2`,
-    [employeeId, workDate]
-  );
-
-  let targetBranchId = branch_id;
-  if (!targetBranchId && sessionRes.rows.length > 0 && sessionRes.rows[0].branch_id) {
-    targetBranchId = sessionRes.rows[0].branch_id;
-  }
-  if (!targetBranchId && req.user.assignedBranchId) {
-    targetBranchId = req.user.assignedBranchId;
-  }
-  if (!targetBranchId) {
-    const assignRes = await db.query(
-      `SELECT branch_id FROM employee_assignments WHERE employee_id = $1 AND is_primary = true LIMIT 1`,
-      [employeeId]
-    );
-    if (assignRes.rows.length > 0) {
-      targetBranchId = assignRes.rows[0].branch_id;
-    } else {
-      const firstBranch = await db.query(`SELECT id FROM branches ORDER BY name ASC LIMIT 1`);
-      if (firstBranch.rows.length > 0) targetBranchId = firstBranch.rows[0].id;
-    }
-  }
-
-  let sessionId;
-  if (sessionRes.rows.length === 0) {
-    const createSession = await db.query(
-      `INSERT INTO attendance_sessions (employee_id, branch_id, work_date, status)
-       VALUES ($1, $2, $3, 'incomplete')
-       RETURNING id;`,
-      [employeeId, targetBranchId, workDate]
-    );
-    sessionId = createSession.rows[0].id;
-  } else {
-    sessionId = sessionRes.rows[0].id;
-
-    // Validasi ketat: Cegah absen pulang ulang jika sudah absen pulang
-    const existingCheckOut = await db.query(
-      `SELECT id, server_time FROM attendance_events WHERE session_id = $1 AND event_type = 'check_out' LIMIT 1`,
-      [sessionId]
-    );
-    if (existingCheckOut.rows.length > 0) {
-      const outTimeStr = new Date(existingCheckOut.rows[0].server_time).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' });
-      return res.status(400).json({
-        success: false,
-        error: `Anda sudah melakukan absen pulang hari ini pada pukul ${outTimeStr} WIB. Absensi hari ini telah lengkap dan tidak dapat dilakukan lagi.`
-      });
-    }
-
-    await db.query(`UPDATE attendance_sessions SET updated_at = CURRENT_TIMESTAMP WHERE id = $1`, [sessionId]);
-  }
-
-  const branchRes = await db.query(`SELECT * FROM branches WHERE id = $1`, [targetBranchId]);
-  const branch = branchRes.rows[0] || {};
-  let distanceM = null;
-  let isWithinRadius = false;
-  if (latitude && longitude && branch.latitude && branch.longitude) {
-    distanceM = calculateDistanceMeters(
-      parseFloat(latitude),
-      parseFloat(longitude),
-      parseFloat(branch.latitude),
-      parseFloat(branch.longitude)
-    );
-    isWithinRadius = distanceM !== null && distanceM <= (branch.radius_m || 150);
-  }
-
   const eventId = uuidv4();
-  const photoPath = saveBase64Photo(photo_base64, employeeId, workDate, eventId);
+  let photoPath = null;
 
-  const eventRes = await db.query(
-    `INSERT INTO attendance_events 
-     (id, session_id, event_type, device_time, latitude, longitude, accuracy_m, distance_m, is_within_radius, photo_path, idempotency_key)
-     VALUES ($1, $2, 'check_out', $3, $4, $5, $6, $7, $8, $9, $10)
-     RETURNING *;`,
-    [
-      eventId,
-      sessionId,
-      device_time ? new Date(device_time) : new Date(),
-      latitude ? parseFloat(latitude) : null,
-      longitude ? parseFloat(longitude) : null,
-      accuracy_m ? parseFloat(accuracy_m) : null,
-      distanceM,
-      isWithinRadius,
-      photoPath,
-      idempotency_key
-    ]
-  );
+  const client = await db.getClient();
+  try {
+    await client.query('BEGIN');
 
-  await logAudit({
-    actorId: req.user.id,
-    action: 'CHECK_OUT',
-    entityType: 'attendance_events',
-    entityId: eventId,
-    changes: { isWithinRadius, distanceM },
-    ipAddress: req.ip
-  });
+    const sessionRes = await client.query(
+      `SELECT id, branch_id, status FROM attendance_sessions WHERE employee_id = $1 AND work_date = $2 FOR UPDATE`,
+      [employeeId, workDate]
+    );
 
-  return res.status(201).json({
-    success: true,
-    message: 'Absen pulang berhasil dicatat oleh server! (Catatan: Pulang bersifat opsional)',
-    event: eventRes.rows[0],
-    locationValidation: {
-      distanceMeters: distanceM,
-      radiusMeters: branch.radius_m || 150,
-      isWithinRadius
+    let targetBranchId = branch_id;
+    if (!targetBranchId && sessionRes.rows.length > 0 && sessionRes.rows[0].branch_id) {
+      targetBranchId = sessionRes.rows[0].branch_id;
     }
-  });
+    if (!targetBranchId && req.user.assignedBranchId) {
+      targetBranchId = req.user.assignedBranchId;
+    }
+    if (!targetBranchId) {
+      const assignRes = await client.query(
+        `SELECT branch_id FROM employee_assignments WHERE employee_id = $1 AND is_primary = true LIMIT 1`,
+        [employeeId]
+      );
+      if (assignRes.rows.length > 0) {
+        targetBranchId = assignRes.rows[0].branch_id;
+      } else {
+        const firstBranch = await client.query(`SELECT id FROM branches ORDER BY name ASC LIMIT 1`);
+        if (firstBranch.rows.length > 0) targetBranchId = firstBranch.rows[0].id;
+      }
+    }
+
+    let sessionId;
+    if (sessionRes.rows.length === 0) {
+      const createSession = await client.query(
+        `INSERT INTO attendance_sessions (employee_id, branch_id, work_date, status)
+         VALUES ($1, $2, $3, 'incomplete')
+         RETURNING id;`,
+        [employeeId, targetBranchId, workDate]
+      );
+      sessionId = createSession.rows[0].id;
+    } else {
+      sessionId = sessionRes.rows[0].id;
+
+      // Validasi ketat: Cegah absen pulang ulang jika sudah absen pulang
+      const existingCheckOut = await client.query(
+        `SELECT id, server_time FROM attendance_events WHERE session_id = $1 AND event_type = 'check_out' LIMIT 1`,
+        [sessionId]
+      );
+      if (existingCheckOut.rows.length > 0) {
+        await client.query('ROLLBACK');
+        const outTimeStr = new Date(existingCheckOut.rows[0].server_time).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' });
+        return res.status(400).json({
+          success: false,
+          error: `Anda sudah melakukan absen pulang hari ini pada pukul ${outTimeStr} WIB. Absensi hari ini telah lengkap dan tidak dapat dilakukan lagi.`
+        });
+      }
+
+      await client.query(`UPDATE attendance_sessions SET updated_at = CURRENT_TIMESTAMP WHERE id = $1`, [sessionId]);
+    }
+
+    const branchRes = await client.query(`SELECT * FROM branches WHERE id = $1`, [targetBranchId]);
+    const branch = branchRes.rows[0] || {};
+    let distanceM = null;
+    let isWithinRadius = false;
+    if (latitude && longitude && branch.latitude && branch.longitude) {
+      distanceM = calculateDistanceMeters(
+        parseFloat(latitude),
+        parseFloat(longitude),
+        parseFloat(branch.latitude),
+        parseFloat(branch.longitude)
+      );
+      isWithinRadius = distanceM !== null && distanceM <= (branch.radius_m || 150);
+    }
+
+    // Simpan foto hanya setelah seluruh validasi & cek duplikat lolos
+    photoPath = saveBase64Photo(photo_base64, employeeId, workDate, eventId);
+
+    const eventRes = await client.query(
+      `INSERT INTO attendance_events 
+       (id, session_id, event_type, device_time, latitude, longitude, accuracy_m, distance_m, is_within_radius, photo_path, idempotency_key)
+       VALUES ($1, $2, 'check_out', $3, $4, $5, $6, $7, $8, $9, $10)
+       RETURNING *;`,
+      [
+        eventId,
+        sessionId,
+        device_time ? new Date(device_time) : new Date(),
+        latitude ? parseFloat(latitude) : null,
+        longitude ? parseFloat(longitude) : null,
+        accuracy_m ? parseFloat(accuracy_m) : null,
+        distanceM,
+        isWithinRadius,
+        photoPath,
+        idempotency_key
+      ]
+    );
+
+    await client.query('COMMIT');
+
+    await logAudit({
+      actorId: req.user.id,
+      action: 'CHECK_OUT',
+      entityType: 'attendance_events',
+      entityId: eventId,
+      changes: { isWithinRadius, distanceM },
+      ipAddress: req.ip
+    });
+
+    return res.status(201).json({
+      success: true,
+      message: 'Absen pulang berhasil dicatat oleh server! (Catatan: Pulang bersifat opsional)',
+      event: eventRes.rows[0],
+      locationValidation: {
+        distanceMeters: distanceM,
+        radiusMeters: branch.radius_m || 150,
+        isWithinRadius
+      }
+    });
+  } catch (err) {
+    await client.query('ROLLBACK');
+    if (photoPath) {
+      try {
+        const savedFile = path.join(UPLOAD_ROOT, photoPath);
+        if (fs.existsSync(savedFile)) fs.unlinkSync(savedFile);
+      } catch (_) {}
+    }
+    console.error('[Check-Out Error]', err);
+    return res.status(500).json({ success: false, error: 'Gagal mencatat absen pulang: ' + err.message });
+  } finally {
+    client.release();
+  }
 });
 
 // GET /api/v1/attendance/me

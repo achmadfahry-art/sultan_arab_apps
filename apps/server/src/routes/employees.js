@@ -1,6 +1,7 @@
 const express = require('express');
 const router = express.Router();
 const bcrypt = require('bcryptjs');
+const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
 const db = require('../db');
@@ -52,9 +53,14 @@ router.get('/', requireAuth, async (req, res) => {
       ORDER BY e.name ASC;
     `);
 
+    const canSeeSensitive = Boolean(req.user.isOwner || req.user.isManager);
+    const employees = canSeeSensitive
+      ? result.rows
+      : result.rows.map(({ phone, login_identifier, roles, ...safe }) => safe);
+
     return res.json({
       success: true,
-      employees: result.rows
+      employees
     });
   } catch (err) {
     console.error('[Employees Error]', err);
@@ -165,7 +171,9 @@ router.post('/', requireAuth, requireRoles(['owner', 'manager']), async (req, re
       username = `${baseUsername}_${Math.floor(100 + Math.random() * 900)}`;
     }
 
-    const plainPassword = (custom_password && custom_password.trim().length >= 6) ? custom_password.trim() : 'sultan123';
+    const plainPassword = (custom_password && custom_password.trim().length >= 6)
+      ? custom_password.trim()
+      : crypto.randomBytes(6).toString('base64url');
     const defaultPasswordHash = await bcrypt.hash(plainPassword, 10);
     const userRes = await client.query(
       `INSERT INTO users (login_identifier, password_hash, active)

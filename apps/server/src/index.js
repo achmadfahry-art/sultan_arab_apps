@@ -63,10 +63,8 @@ app.use(cookieParser());
 app.use(express.json({ limit: '15mb' }));
 app.use(express.urlencoded({ extended: true, limit: '15mb' }));
 
-// Global Authentication Context
-app.use(authenticate);
-
-// API Routes
+// API Routes (authenticate scoped to /api/v1 only so static files skip DB queries)
+app.use('/api/v1', authenticate);
 app.use('/api/v1/auth', authRoutes);
 app.use('/api/v1/branches', branchesRoutes);
 app.use('/api/v1/employees', employeesRoutes);
