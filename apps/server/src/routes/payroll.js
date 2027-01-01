@@ -91,10 +91,8 @@ async function ensureCurrentPayrollPeriod() {
 
   await db.query(
     `INSERT INTO payroll_periods (start_date, end_date, label, status)
-     SELECT $1::date, $2::date, $3, 'draft'
-     WHERE NOT EXISTS (
-       SELECT 1 FROM payroll_periods WHERE start_date = $1::date AND end_date = $2::date
-     );`,
+     VALUES ($1::date, $2::date, $3, 'draft')
+     ON CONFLICT (start_date, end_date) DO NOTHING;`,
     [cutoff.startDate, cutoff.endDate, label]
   );
   return cutoff;
@@ -142,6 +140,9 @@ router.post('/periods', requireAuth, requireRoles(['owner', 'manager']), async (
 
     return res.status(201).json({ success: true, period: result.rows[0] });
   } catch (err) {
+    if (err.code === '23505') {
+      return res.status(409).json({ success: false, error: 'Periode payroll untuk rentang tanggal tersebut sudah ada.' });
+    }
     console.error('[Create Period Error]', err);
     return res.status(500).json({ success: false, error: 'Gagal membuat periode payroll.' });
   }
@@ -543,6 +544,7 @@ router.post('/runs/calculate', requireAuth, requireRoles(['owner', 'manager']), 
         employeeName: emp.name,
         totalHadirUangMakan,
         totalKunjunganLuar,
+        gapokConfigured,
         earnings: totalEarnings,
         netPay
       });
@@ -550,23 +552,28 @@ router.post('/runs/calculate', requireAuth, requireRoles(['owner', 'manager']), 
 
     await client.query('COMMIT');
 
+    const unconfiguredGapokCount = itemsSummary.filter(i => !i.gapokConfigured).length;
+
     await logAudit({
       actorId: req.user.id,
       action: 'CALCULATE_PAYROLL',
       entityType: 'payroll_runs',
       entityId: run.id,
-      changes: { period_id, version: nextVersion, totalEmployees: employees.length },
+      changes: { period_id, version: nextVersion, totalEmployees: employees.length, unconfiguredGapokCount },
       ipAddress: req.ip
     });
 
     return res.status(201).json({
       success: true,
-      message: 'Draft kalkulasi payroll berhasil dibuat sesuai data kehadiran.',
+      message: unconfiguredGapokCount > 0
+        ? `Draft kalkulasi payroll dibuat, namun ${unconfiguredGapokCount} karyawan belum memiliki pengaturan GAPOK (dihitung 0).`
+        : 'Draft kalkulasi payroll berhasil dibuat sesuai data kehadiran.',
       run: {
         id: run.id,
         periodId: period_id,
         version: nextVersion,
         status: 'draft',
+        unconfiguredGapokCount,
         items: itemsSummary
       }
     });

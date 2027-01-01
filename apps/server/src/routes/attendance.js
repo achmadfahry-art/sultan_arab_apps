@@ -874,6 +874,9 @@ router.get('/monthly-recap', requireAuth, requireRoles(['owner', 'manager', 'sup
     });
     return res.json(data);
   } catch (err) {
+    if (err.status === 403) {
+      return res.status(403).json({ success: false, error: err.message });
+    }
     console.error('[Monthly Recap Error]', err);
     return res.status(500).json({ success: false, error: 'Gagal memproses rekap bulanan staf.' });
   }
@@ -906,6 +909,9 @@ router.get('/monthly-recap/pdf', requireAuth, requireRoles(['owner', 'manager', 
     res.setHeader('Content-Length', pdfBuffer.length);
     return res.send(pdfBuffer);
   } catch (err) {
+    if (err.status === 403) {
+      return res.status(403).json({ success: false, error: err.message });
+    }
     console.error('[Monthly Recap PDF Error]', err);
     return res.status(500).json({ success: false, error: 'Gagal membuat PDF rekap bulanan.' });
   }

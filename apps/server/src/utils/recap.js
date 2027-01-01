@@ -185,13 +185,17 @@ async function buildMonthlyRecapData({ rawYear, rawMonth, rawPeriod, branchId, u
   if (user && !user.isOwner) {
     const allowed = Array.isArray(user.accessibleBranchIds) ? user.accessibleBranchIds : [];
     if (allowed.length === 0) {
-      empQuery += ` AND 1 = 0`;
+      const err = new Error('Anda tidak memiliki akses ke cabang mana pun.');
+      err.status = 403;
+      throw err;
     } else if (branchId) {
       if (allowed.includes(branchId)) {
         empQuery += ` AND b.id = $1`;
         empParams.push(branchId);
       } else {
-        empQuery += ` AND 1 = 0`;
+        const err = new Error('Anda tidak memiliki akses ke cabang tersebut.');
+        err.status = 403;
+        throw err;
       }
     } else {
       empQuery += ` AND b.id = ANY($1)`;

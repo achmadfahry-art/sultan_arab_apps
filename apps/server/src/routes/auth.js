@@ -7,11 +7,15 @@ const { hashToken, requireAuth, requireRoles } = require('../middleware/auth');
 const { logAudit } = require('../utils/audit');
 const { saveAvatarBase64 } = require('../utils/storage');
 
-const COOKIE_OPTIONS = {
-  httpOnly: true,
-  secure: process.env.NODE_ENV === 'production',
-  sameSite: 'lax'
-};
+function getCookieOptions(req) {
+  const proto = req.headers['x-forwarded-proto'];
+  const isHttps = req.secure || (typeof proto === 'string' && proto.split(',')[0].trim() === 'https');
+  return {
+    httpOnly: true,
+    secure: Boolean(isHttps),
+    sameSite: 'lax'
+  };
+}
 
 const LOGIN_MAX_ATTEMPTS = 10;
 const LOGIN_WINDOW_MS = 15 * 60 * 1000;
@@ -115,7 +119,7 @@ router.post('/login', async (req, res) => {
 
     // Set HttpOnly cookie
     res.cookie('sultan_token', rawToken, {
-      ...COOKIE_OPTIONS,
+      ...getCookieOptions(req),
       maxAge: 24 * 60 * 60 * 1000
     });
 
@@ -188,7 +192,7 @@ router.post('/logout', requireAuth, async (req, res) => {
         [req.user.sessionId]
       );
     }
-    res.clearCookie('sultan_token', COOKIE_OPTIONS);
+    res.clearCookie('sultan_token', getCookieOptions(req));
     return res.json({ success: true, message: 'Logout berhasil.' });
   } catch (err) {
     console.error('[Logout Error]', err);
