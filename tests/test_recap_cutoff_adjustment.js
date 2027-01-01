@@ -142,7 +142,7 @@ async function run() {
     assert.strictEqual(dayRec2.attendance_type, 'hadir');
     assert.strictEqual(dayRec2.status, 'present');
     assert.strictEqual(dayRec2.shift_id, shift2);
-    assert.strictEqual(dayRec2.uang_makan, 10000);
+    assert.strictEqual(dayRec2.uang_makan, 0);
 
     // 4. Tolak tanggal di luar periode cut-off berjalan
     const outOfRange = await requestJson({

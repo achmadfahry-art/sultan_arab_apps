@@ -2,32 +2,10 @@ const express = require('express');
 const router = express.Router();
 const bcrypt = require('bcryptjs');
 const crypto = require('crypto');
-const fs = require('fs');
-const path = require('path');
 const db = require('../db');
 const { requireAuth, requireRoles } = require('../middleware/auth');
 const { logAudit } = require('../utils/audit');
-
-const UPLOAD_ROOT = process.env.UPLOAD_ROOT || path.resolve(__dirname, '../../../storage');
-const AVATARS_DIR = path.join(UPLOAD_ROOT, 'avatars');
-
-function saveAvatarBase64(base64Data, prefix = 'emp') {
-  if (!base64Data) return null;
-  try {
-    const cleanData = base64Data.replace(/^data:image\/\w+;base64,/, '');
-    const buffer = Buffer.from(cleanData, 'base64');
-    if (!fs.existsSync(AVATARS_DIR)) {
-      fs.mkdirSync(AVATARS_DIR, { recursive: true });
-    }
-    const filename = `${prefix}_${Date.now()}_${Math.floor(1000 + Math.random() * 9000)}.jpg`;
-    const fullPath = path.join(AVATARS_DIR, filename);
-    fs.writeFileSync(fullPath, buffer);
-    return `/storage/avatars/${filename}`;
-  } catch (err) {
-    console.error('[Save Employee Avatar Error]', err.message);
-    return null;
-  }
-}
+const { saveAvatarBase64 } = require('../utils/storage');
 
 // GET /api/v1/employees
 router.get('/', requireAuth, async (req, res) => {
@@ -250,7 +228,7 @@ router.post('/', requireAuth, requireRoles(['owner', 'manager']), async (req, re
       });
     }
     console.error('[Create Employee Error]', err);
-    return res.status(500).json({ success: false, error: 'Gagal menambah karyawan: ' + err.message });
+    return res.status(500).json({ success: false, error: 'Gagal menambah karyawan.' });
   } finally {
     client.release();
   }
@@ -293,7 +271,7 @@ router.patch('/:id/phone', requireAuth, requireRoles(['owner', 'manager']), asyn
     return res.json({ success: true, message: 'Nomor WhatsApp berhasil diperbarui.', employee: emp });
   } catch (err) {
     console.error('[Update Phone Error]', err);
-    return res.status(500).json({ success: false, error: 'Gagal memperbarui nomor WhatsApp: ' + err.message });
+    return res.status(500).json({ success: false, error: 'Gagal memperbarui nomor WhatsApp.' });
   }
 });
 
@@ -327,7 +305,7 @@ router.patch('/:id/day-off', requireAuth, requireRoles(['owner', 'manager']), as
     return res.json({ success: true, message: 'Jadwal libur berhasil diperbarui.', employee: emp });
   } catch (err) {
     console.error('[Update Day Off Error]', err);
-    return res.status(500).json({ success: false, error: 'Gagal memperbarui jadwal libur: ' + err.message });
+    return res.status(500).json({ success: false, error: 'Gagal memperbarui jadwal libur.' });
   }
 });
 
@@ -383,7 +361,7 @@ router.patch('/:id/username', requireAuth, requireRoles(['owner', 'manager']), a
     });
   } catch (err) {
     console.error('[Update Employee Username Error]', err);
-    return res.status(500).json({ success: false, error: 'Gagal mengubah username karyawan: ' + err.message });
+    return res.status(500).json({ success: false, error: 'Gagal mengubah username karyawan.' });
   }
 });
 
@@ -433,7 +411,7 @@ router.patch('/:id/name', requireAuth, requireRoles(['owner', 'manager']), async
     return res.json({ success: true, message: 'Nama karyawan berhasil diperbarui.', employee: updatedEmp });
   } catch (err) {
     console.error('[Update Name Error]', err);
-    return res.status(500).json({ success: false, error: 'Gagal memperbarui nama karyawan: ' + err.message });
+    return res.status(500).json({ success: false, error: 'Gagal memperbarui nama karyawan.' });
   }
 });
 
@@ -473,16 +451,21 @@ router.delete('/:id', requireAuth, requireRoles(['owner', 'manager']), async (re
       return res.status(403).json({ success: false, error: 'Hanya Owner yang berhak menghapus akun Manager.' });
     }
 
-    // Cek apakah karyawan memiliki riwayat kehadiran atau payroll
-    const attCountRes = await db.query('SELECT count(*)::int as count FROM attendance_sessions WHERE employee_id = $1;', [id]);
-    const payCountRes = await db.query('SELECT count(*)::int as count FROM payroll_items WHERE employee_id = $1;', [id]);
-    const attCount = attCountRes.rows[0]?.count || 0;
-    const payCount = payCountRes.rows[0]?.count || 0;
-    const hasHistory = (attCount > 0 || payCount > 0);
-
+    let hasHistory = false;
     const client = await db.getClient();
     try {
       await client.query('BEGIN');
+
+      const lockRes = await client.query('SELECT id FROM employees WHERE id = $1 FOR UPDATE;', [id]);
+      if (lockRes.rows.length === 0) {
+        await client.query('ROLLBACK');
+        return res.status(404).json({ success: false, error: 'Karyawan tidak ditemukan.' });
+      }
+
+      // Cek apakah karyawan memiliki riwayat kehadiran atau payroll (di dalam transaksi)
+      const attCountRes = await client.query('SELECT count(*)::int as count FROM attendance_sessions WHERE employee_id = $1;', [id]);
+      const payCountRes = await client.query('SELECT count(*)::int as count FROM payroll_items WHERE employee_id = $1;', [id]);
+      hasHistory = (attCountRes.rows[0]?.count || 0) > 0 || (payCountRes.rows[0]?.count || 0) > 0;
 
       if (hasHistory) {
         // Soft delete: Nonaktifkan karyawan & akun user agar rekam jejak keuangan dan presensi masa lampau tetap utuh
@@ -528,7 +511,7 @@ router.delete('/:id', requireAuth, requireRoles(['owner', 'manager']), async (re
     });
   } catch (err) {
     console.error('[Delete Employee Error]', err);
-    return res.status(500).json({ success: false, error: 'Gagal menghapus karyawan: ' + err.message });
+    return res.status(500).json({ success: false, error: 'Gagal menghapus karyawan.' });
   }
 });
 
@@ -581,7 +564,7 @@ router.patch('/:id/photo', requireAuth, requireRoles(['owner', 'manager']), asyn
     });
   } catch (err) {
     console.error('[Update Employee Photo Error]', err);
-    return res.status(500).json({ success: false, error: 'Gagal memperbarui foto karyawan: ' + err.message });
+    return res.status(500).json({ success: false, error: 'Gagal memperbarui foto karyawan.' });
   }
 });
 
@@ -621,7 +604,7 @@ router.delete('/:id/photo', requireAuth, requireRoles(['owner', 'manager']), asy
     });
   } catch (err) {
     console.error('[Delete Employee Photo Error]', err);
-    return res.status(500).json({ success: false, error: 'Gagal menghapus foto karyawan: ' + err.message });
+    return res.status(500).json({ success: false, error: 'Gagal menghapus foto karyawan.' });
   }
 });
 

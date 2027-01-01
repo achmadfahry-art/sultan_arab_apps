@@ -2,32 +2,16 @@ const express = require('express');
 const router = express.Router();
 const crypto = require('crypto');
 const bcrypt = require('bcryptjs');
-const fs = require('fs');
-const path = require('path');
 const db = require('../db');
 const { hashToken, requireAuth, requireRoles } = require('../middleware/auth');
 const { logAudit } = require('../utils/audit');
+const { saveAvatarBase64 } = require('../utils/storage');
 
-const UPLOAD_ROOT = process.env.UPLOAD_ROOT || path.resolve(__dirname, '../../../storage');
-const AVATARS_DIR = path.join(UPLOAD_ROOT, 'avatars');
-
-function saveAvatarBase64(base64Data, prefix = 'user') {
-  if (!base64Data) return null;
-  try {
-    const cleanData = base64Data.replace(/^data:image\/\w+;base64,/, '');
-    const buffer = Buffer.from(cleanData, 'base64');
-    if (!fs.existsSync(AVATARS_DIR)) {
-      fs.mkdirSync(AVATARS_DIR, { recursive: true });
-    }
-    const filename = `${prefix}_${Date.now()}_${Math.floor(1000 + Math.random() * 9000)}.jpg`;
-    const fullPath = path.join(AVATARS_DIR, filename);
-    fs.writeFileSync(fullPath, buffer);
-    return `/storage/avatars/${filename}`;
-  } catch (err) {
-    console.error('[Save Avatar Error]', err.message);
-    return null;
-  }
-}
+const COOKIE_OPTIONS = {
+  httpOnly: true,
+  secure: process.env.NODE_ENV === 'production',
+  sameSite: 'lax'
+};
 
 const LOGIN_MAX_ATTEMPTS = 10;
 const LOGIN_WINDOW_MS = 15 * 60 * 1000;
@@ -131,9 +115,7 @@ router.post('/login', async (req, res) => {
 
     // Set HttpOnly cookie
     res.cookie('sultan_token', rawToken, {
-      httpOnly: true,
-      secure: process.env.NODE_ENV === 'production',
-      sameSite: 'lax',
+      ...COOKIE_OPTIONS,
       maxAge: 24 * 60 * 60 * 1000
     });
 
@@ -206,7 +188,7 @@ router.post('/logout', requireAuth, async (req, res) => {
         [req.user.sessionId]
       );
     }
-    res.clearCookie('sultan_token');
+    res.clearCookie('sultan_token', COOKIE_OPTIONS);
     return res.json({ success: true, message: 'Logout berhasil.' });
   } catch (err) {
     console.error('[Logout Error]', err);

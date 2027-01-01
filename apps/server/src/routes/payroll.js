@@ -55,6 +55,20 @@ const storage = multer.diskStorage({
   }
 });
 
+function isPdfMagicBytes(filePath) {
+  let fd;
+  try {
+    fd = fs.openSync(filePath, 'r');
+    const buf = Buffer.alloc(5);
+    const read = fs.readSync(fd, buf, 0, 5, 0);
+    return read === 5 && buf.toString('ascii') === '%PDF-';
+  } catch {
+    return false;
+  } finally {
+    if (fd !== undefined) fs.closeSync(fd);
+  }
+}
+
 const upload = multer({
   storage,
   limits: { fileSize: 10 * 1024 * 1024 }, // 10MB
@@ -205,7 +219,7 @@ router.post('/commissions', requireAuth, requireRoles(['owner', 'manager']), asy
     return res.status(201).json({ success: true, commission: result.rows[0] });
   } catch (err) {
     console.error('[Input Commission Error]', err);
-    return res.status(500).json({ success: false, error: 'Gagal mencatat komisi: ' + err.message });
+    return res.status(500).json({ success: false, error: 'Gagal mencatat komisi.' });
   }
 });
 
@@ -265,6 +279,10 @@ router.get('/staff-slips', requireAuth, requireRoles(['owner', 'manager']), asyn
 router.post('/upload-slip', requireAuth, requireRoles(['owner', 'manager']), upload.single('file'), async (req, res) => {
   if (!req.file) {
     return res.status(400).json({ success: false, error: 'Berkas PDF slip gaji wajib diunggah.' });
+  }
+  if (!isPdfMagicBytes(req.file.path)) {
+    if (fs.existsSync(req.file.path)) fs.unlinkSync(req.file.path);
+    return res.status(400).json({ success: false, error: 'Isi berkas bukan PDF yang valid (%PDF- header tidak ditemukan).' });
   }
 
   let { employee_id, period_id, notes } = req.body;
@@ -339,7 +357,7 @@ router.post('/upload-slip', requireAuth, requireRoles(['owner', 'manager']), upl
   } catch (err) {
     if (fs.existsSync(req.file.path)) fs.unlinkSync(req.file.path);
     console.error('[Upload Payslip Error]', err);
-    return res.status(500).json({ success: false, error: 'Gagal mengunggah slip gaji: ' + err.message });
+    return res.status(500).json({ success: false, error: 'Gagal mengunggah slip gaji.' });
   }
 });
 
@@ -450,8 +468,35 @@ router.post('/runs/calculate', requireAuth, requireRoles(['owner', 'manager']), 
       );
       const totalKomisi = parseFloat(commRes.rows[0].total_komisi || 0);
 
-      // Kalkulasi (uang makan dicabut mulai 27 Des 2026)
-      const gapokNominal = 2500000; // Data uji acuan
+      // Kalkulasi gaji pokok dari employee_pay_settings / pay_components (uang makan dicabut mulai 27 Des 2026)
+      const gapokRes = await client.query(
+        `SELECT COALESCE(
+           (SELECT eps.amount
+            FROM employee_pay_settings eps
+            JOIN pay_components pc ON pc.id = eps.component_id
+            WHERE eps.employee_id = $1
+              AND pc.code = 'GAPOK'
+              AND eps.valid_from <= $2::date
+              AND (eps.valid_to IS NULL OR eps.valid_to >= $2::date)
+            ORDER BY eps.valid_from DESC
+            LIMIT 1),
+           (SELECT default_amount FROM pay_components WHERE code = 'GAPOK' LIMIT 1),
+           0
+         ) AS amount,
+         EXISTS (
+           SELECT 1
+           FROM employee_pay_settings eps
+           JOIN pay_components pc ON pc.id = eps.component_id
+           WHERE eps.employee_id = $1
+             AND pc.code = 'GAPOK'
+             AND eps.valid_from <= $2::date
+             AND (eps.valid_to IS NULL OR eps.valid_to >= $2::date)
+         ) AS has_setting`,
+        [emp.id, period.end_date]
+      );
+      const gapokNominal = Number(gapokRes.rows[0]?.amount || 0);
+      const gapokConfigured = Boolean(gapokRes.rows[0]?.has_setting);
+      const gapokSource = gapokConfigured ? 'employee_pay_settings (GAPOK)' : 'BELUM_DIATUR (default 0)';
       const uangMakanRate = 0;
       const totalUangMakan = 0;
 
@@ -477,6 +522,7 @@ router.post('/runs/calculate', requireAuth, requireRoles(['owner', 'manager']), 
             uangMakanRate,
             totalUangMakan,
             totalKomisi,
+            gapokConfigured,
             rules: 'Komponen uang makan telah dihapus mulai periode 27 Des 2026'
           })
         ]
@@ -487,9 +533,9 @@ router.post('/runs/calculate', requireAuth, requireRoles(['owner', 'manager']), 
       await client.query(
         `INSERT INTO payroll_item_lines (item_id, name, kind, quantity, rate, amount, source_reference)
          VALUES 
-         ($1, 'Gaji Pokok', 'earning', 1, $2, $2, 'Standar Gaji'),
+         ($1, 'Gaji Pokok', 'earning', 1, $2, $2, $4),
          ($1, 'Komisi Sales Manual', 'earning', 1, $3, $3, 'Input Manual Manager')`,
-        [itemId, gapokNominal, totalKomisi]
+        [itemId, gapokNominal, totalKomisi, gapokSource]
       );
 
       itemsSummary.push({
@@ -527,7 +573,7 @@ router.post('/runs/calculate', requireAuth, requireRoles(['owner', 'manager']), 
   } catch (err) {
     await client.query('ROLLBACK');
     console.error('[Calculate Payroll Error]', err);
-    return res.status(500).json({ success: false, error: 'Gagal menghitung draft payroll: ' + err.message });
+    return res.status(500).json({ success: false, error: 'Gagal menghitung draft payroll.' });
   } finally {
     client.release();
   }
@@ -644,7 +690,7 @@ router.post('/runs/:id/finalize', requireAuth, requireRoles(['owner']), async (r
   } catch (err) {
     await client.query('ROLLBACK');
     console.error('[Finalize Payroll Error]', err);
-    return res.status(500).json({ success: false, error: 'Gagal memfinalisasi payroll: ' + err.message });
+    return res.status(500).json({ success: false, error: 'Gagal memfinalisasi payroll.' });
   } finally {
     client.release();
   }

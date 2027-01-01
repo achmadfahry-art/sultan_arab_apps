@@ -7,7 +7,7 @@ const db = require('../db');
 const { requireAuth, requireRoles } = require('../middleware/auth');
 const { calculateDistanceMeters } = require('../utils/geo');
 const { logAudit } = require('../utils/audit');
-const { buildMonthlyRecapData, resolveCutoffPeriod, normalizeDateStr, isEmployeeDayOff } = require('../utils/recap');
+const { buildMonthlyRecapData, resolveCutoffPeriod, normalizeDateStr, isEmployeeDayOff, getJakartaDateStr } = require('../utils/recap');
 const { generateMonthlyRecapPdf } = require('../utils/pdf');
 
 const OVERTIME_RATES = { 0: 0, 1: 15000, 2: 30000, 3: 50000, 4: 65000 };
@@ -40,16 +40,7 @@ function saveBase64Photo(base64Data, employeeId, workDate, eventId) {
   }
 }
 
-// Helper Tanggal & Waktu WIB (Asia/Jakarta, UTC+7)
-function getJakartaDateStr(d = new Date()) {
-  return new Intl.DateTimeFormat('en-CA', {
-    timeZone: 'Asia/Jakarta',
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit'
-  }).format(d);
-}
-
+// Helper Waktu WIB (Asia/Jakarta, UTC+7)
 function getJakartaMinutes(d = new Date()) {
   const parts = new Intl.DateTimeFormat('en-GB', {
     timeZone: 'Asia/Jakarta',
@@ -283,7 +274,7 @@ router.post('/check-in', requireAuth, async (req, res) => {
       } catch (_) {}
     }
     console.error('[Check-In Error]', err);
-    return res.status(500).json({ success: false, error: 'Gagal mencatat absen masuk: ' + err.message });
+    return res.status(500).json({ success: false, error: 'Gagal mencatat absen masuk.' });
   } finally {
     client.release();
   }
@@ -454,7 +445,7 @@ router.post('/check-out', requireAuth, async (req, res) => {
       } catch (_) {}
     }
     console.error('[Check-Out Error]', err);
-    return res.status(500).json({ success: false, error: 'Gagal mencatat absen pulang: ' + err.message });
+    return res.status(500).json({ success: false, error: 'Gagal mencatat absen pulang.' });
   } finally {
     client.release();
   }
@@ -884,7 +875,7 @@ router.get('/monthly-recap', requireAuth, requireRoles(['owner', 'manager', 'sup
     return res.json(data);
   } catch (err) {
     console.error('[Monthly Recap Error]', err);
-    return res.status(500).json({ success: false, error: 'Gagal memproses rekap bulanan staf: ' + err.message });
+    return res.status(500).json({ success: false, error: 'Gagal memproses rekap bulanan staf.' });
   }
 });
 
@@ -916,7 +907,7 @@ router.get('/monthly-recap/pdf', requireAuth, requireRoles(['owner', 'manager', 
     return res.send(pdfBuffer);
   } catch (err) {
     console.error('[Monthly Recap PDF Error]', err);
-    return res.status(500).json({ success: false, error: 'Gagal membuat PDF rekap bulanan: ' + err.message });
+    return res.status(500).json({ success: false, error: 'Gagal membuat PDF rekap bulanan.' });
   }
 });
 

@@ -182,41 +182,59 @@ async function buildMonthlyRecapData({ rawYear, rawMonth, rawPeriod, branchId, u
     WHERE e.active = true
   `;
   const empParams = [];
-  if (branchId) {
+  if (user && !user.isOwner) {
+    const allowed = Array.isArray(user.accessibleBranchIds) ? user.accessibleBranchIds : [];
+    if (allowed.length === 0) {
+      empQuery += ` AND 1 = 0`;
+    } else if (branchId) {
+      if (allowed.includes(branchId)) {
+        empQuery += ` AND b.id = $1`;
+        empParams.push(branchId);
+      } else {
+        empQuery += ` AND 1 = 0`;
+      }
+    } else {
+      empQuery += ` AND b.id = ANY($1)`;
+      empParams.push(allowed);
+    }
+  } else if (branchId) {
     empQuery += ` AND b.id = $1`;
     empParams.push(branchId);
-  } else if (user && !user.isOwner && user.accessibleBranchIds && user.accessibleBranchIds.length > 0) {
-    empQuery += ` AND b.id = ANY($1)`;
-    empParams.push(user.accessibleBranchIds);
   }
   empQuery += ` ORDER BY b.name ASC, e.name ASC`;
 
   const employeesRes = await db.query(empQuery, empParams);
   const employees = employeesRes.rows;
+  const employeeIds = employees.map(e => e.employee_id);
 
-  const attQuery = `
-    SELECT s.id as session_id, s.employee_id, s.work_date, s.status, s.attendance_type, s.is_meal_allowance_eligible,
-           COALESCE(s.overtime_hours, 0) as overtime_hours, COALESCE(s.overtime_pay, 0) as overtime_pay, s.overtime_note,
-           sh.id as shift_id, sh.name as shift_name, sh.start_time as shift_start, sh.end_time as shift_end,
-           MIN(CASE WHEN ev.event_type = 'check_in' THEN ev.server_time END) as check_in_time,
-           MAX(CASE WHEN ev.event_type = 'check_out' THEN ev.server_time END) as check_out_time,
-           BOOL_AND(ev.is_within_radius) as is_location_valid
-    FROM attendance_sessions s
-    LEFT JOIN shifts sh ON s.shift_id = sh.id
-    LEFT JOIN attendance_events ev ON s.id = ev.session_id
-    WHERE s.work_date >= $1 AND s.work_date <= $2
-    GROUP BY s.id, sh.id
-    ORDER BY s.work_date ASC
-  `;
-  const attRes = await db.query(attQuery, [startDate, endDate]);
-  const allSessions = attRes.rows;
+  let allSessions = [];
+  let daysOffRows = [];
+  if (employeeIds.length > 0) {
+    const attQuery = `
+      SELECT s.id as session_id, s.employee_id, s.work_date, s.status, s.attendance_type, s.is_meal_allowance_eligible,
+             COALESCE(s.overtime_hours, 0) as overtime_hours, COALESCE(s.overtime_pay, 0) as overtime_pay, s.overtime_note,
+             sh.id as shift_id, sh.name as shift_name, sh.start_time as shift_start, sh.end_time as shift_end,
+             MIN(CASE WHEN ev.event_type = 'check_in' THEN ev.server_time END) as check_in_time,
+             MAX(CASE WHEN ev.event_type = 'check_out' THEN ev.server_time END) as check_out_time,
+             BOOL_AND(ev.is_within_radius) as is_location_valid
+      FROM attendance_sessions s
+      LEFT JOIN shifts sh ON s.shift_id = sh.id
+      LEFT JOIN attendance_events ev ON s.id = ev.session_id
+      WHERE s.work_date >= $1 AND s.work_date <= $2 AND s.employee_id = ANY($3)
+      GROUP BY s.id, sh.id
+      ORDER BY s.work_date ASC
+    `;
+    const attRes = await db.query(attQuery, [startDate, endDate, employeeIds]);
+    allSessions = attRes.rows;
 
-  const daysOffRes = await db.query(
-    `SELECT employee_id, off_date FROM days_off WHERE off_date >= $1 AND off_date <= $2`,
-    [startDate, endDate]
-  );
+    const daysOffRes = await db.query(
+      `SELECT employee_id, off_date FROM days_off WHERE off_date >= $1 AND off_date <= $2 AND employee_id = ANY($3)`,
+      [startDate, endDate, employeeIds]
+    );
+    daysOffRows = daysOffRes.rows;
+  }
   const specificDaysOffByEmp = {};
-  for (const d of daysOffRes.rows) {
+  for (const d of daysOffRows) {
     const dStr = normalizeDateStr(d.off_date);
     if (!specificDaysOffByEmp[d.employee_id]) specificDaysOffByEmp[d.employee_id] = new Set();
     specificDaysOffByEmp[d.employee_id].add(dStr);
